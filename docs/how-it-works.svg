@@ -1,0 +1,65 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Adwaita Sans, Liberation Sans, sans-serif">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9FB3C8"/></marker>
+  </defs>
+  <rect width="1500" height="1000" fill="#0B1F3A"/>
+  <text x="80" y="110" fill="#FFFFFF" font-size="64" font-weight="300">how shipshape works</text>
+  <text x="84" y="160" fill="#9FB3C8" font-size="28" font-weight="300">Everything runs on Atlassian. No outside servers.</text>
+
+  <!-- Column 1: Jira context -->
+  <rect x="80" y="240" width="360" height="620" fill="#0C66E4"/>
+  <text x="110" y="295" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">JIRA CONTEXT</text>
+  <g fill="#FFFFFF" font-size="27" font-weight="300">
+    <text x="110" y="370">Fix versions and dates</text>
+    <text x="110" y="430">Issues in the release</text>
+    <text x="110" y="490">"is blocked by" links</text>
+    <text x="110" y="550">Priority, type, status</text>
+    <text x="110" y="610">Assignee, last update</text>
+    <text x="110" y="670">Acceptance criteria</text>
+    <text x="110" y="730">Labels</text>
+  </g>
+  <text x="110" y="820" fill="#CCE0FF" font-size="22">read as the signed in user</text>
+
+  <!-- Column 2: Shipshape core -->
+  <rect x="570" y="240" width="360" height="400" fill="#1F845A"/>
+  <text x="600" y="295" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">SHIPSHAPE CORE</text>
+  <g fill="#FFFFFF" font-size="27" font-weight="300">
+    <text x="600" y="370">8 explainable checks</text>
+    <text x="600" y="430">Score 0 to 100</text>
+    <text x="600" y="490">Ship it, Almost, Hold</text>
+    <text x="600" y="550">Release notes draft</text>
+  </g>
+  <text x="600" y="610" fill="#DCFFF1" font-size="22">one tested TypeScript core</text>
+
+  <rect x="570" y="670" width="360" height="190" fill="#6E5DC6"/>
+  <text x="600" y="725" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">FORGE STORAGE</text>
+  <text x="600" y="785" fill="#FFFFFF" font-size="27" font-weight="300">Daily score history</text>
+  <text x="600" y="835" fill="#FFFFFF" font-size="27" font-weight="300">Team rules per project</text>
+
+  <!-- Column 3: surfaces -->
+  <g font-size="27" font-weight="300">
+    <rect x="1060" y="240" width="360" height="130" fill="#FFFFFF"/>
+    <text x="1090" y="292" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">PROJECT PAGE</text>
+    <text x="1090" y="340" fill="#44546F">Score, checks, notes, trend</text>
+    <rect x="1060" y="390" width="360" height="130" fill="#FFFFFF"/>
+    <text x="1090" y="442" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">ISSUE PANEL</text>
+    <text x="1090" y="490" fill="#44546F">Is this issue holding it up?</text>
+    <rect x="1060" y="540" width="360" height="130" fill="#FFFFFF"/>
+    <text x="1090" y="592" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">ROVO AGENT</text>
+    <text x="1090" y="640" fill="#44546F">Go or no-go, in 120 words</text>
+    <rect x="1060" y="690" width="360" height="170" fill="#E2B203"/>
+    <text x="1090" y="742" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">CONFLUENCE</text>
+    <text x="1090" y="790" fill="#172B4D">Release notes page,</text>
+    <text x="1090" y="830" fill="#172B4D">published by the agent</text>
+  </g>
+
+  <g stroke="#9FB3C8" stroke-width="4" fill="none" marker-end="url(#a)">
+    <path d="M450 440 L560 440"/>
+    <path d="M940 305 L1050 305"/>
+    <path d="M940 455 L1050 455"/>
+    <path d="M940 605 L1050 605"/>
+    <path d="M750 650 L750 662"/>
+    <path d="M1240 680 L1240 685"/>
+  </g>
+  <text x="80" y="940" fill="#9FB3C8" font-size="24" font-weight="300">Forge UI Kit, Rovo agent and actions, Jira and Confluence REST APIs, Forge key value storage</text>
+</svg>
