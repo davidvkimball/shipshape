@@ -1,0 +1,65 @@
+# Shipshape
+
+**Know if your release is ready before standup does.**
+
+Shipshape is a Forge app for Jira with a Rovo agent. Pick a fix version and it reads the work in it: what is blocked, what high priority work is still open, which bugs are hanging around, which stories have no acceptance criteria, who owns nothing, what has gone stale, and whether the release date is realistic. You get a score out of 100, a plain verdict (Ship it, Almost, Hold), and the issue keys behind every warning. It also drafts release notes from the work that is actually done.
+
+Ask the Shipshape agent in Rovo "Is our next release ready to ship?" and it answers in under 120 words, with three next steps you can read out loud.
+
+## Why
+
+Every team has the same Thursday ritual: someone opens the release, scrolls, and asks "are we good?" The answer is buried in issue links, priorities and stale tickets. Shipshape reads that context for you and gives the team a shared, explainable answer, so you ship with confidence instead of crossed fingers.
+
+## What it checks
+
+| Check | Fails when |
+|---|---|
+| Blocked work | An open issue is blocked by another open issue (Jira "is blocked by" links) |
+| High priority work still open | Highest, High, Critical or Blocker issues are not done |
+| Schedule | The release date has passed with open work, or is 3 days out and under 80% done |
+| Open bugs | Bugs tagged to the release are still open |
+| Owners | Open issues have no assignee |
+| Stale work | Open issues have not moved in 14 days |
+| Clear acceptance criteria | Stories have no acceptance criteria or a near empty description |
+| Unfinished work | Work is still in To Do or In Progress |
+
+Every check is a plain rule with the issue keys attached, so the score is never a black box.
+
+## Release notes
+
+Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` or `API:` and verbs like "Fix:" are cleaned up. Issues labelled `internal`, `chore`, `tech-debt` or `no-release-notes`, and sub-tasks, are left out. The Rovo agent rewrites the draft for customers and keeps every issue key so the team can trace it.
+
+## Built on Forge
+
+- `jira:projectPage` in UI Kit (`src/frontend/index.tsx`)
+- `rovo:agent` with two actions: Check release readiness and Draft release notes
+- Jira REST API through `@forge/api` as the signed in user, scope `read:jira-work` only
+- No external egress, no outside servers, no stored data: it runs entirely on Atlassian
+
+## Develop
+
+```sh
+pnpm install
+pnpm test        # unit tests for scoring, notes and Jira mapping
+pnpm typecheck
+pnpm demo        # prints a full report for a sample release, no Jira needed
+```
+
+Deploy to your own developer site:
+
+```sh
+forge register   # once, writes the app id into manifest.yml
+forge deploy
+forge install    # pick Jira and your site
+```
+
+Seed a demo project with a realistic release (10 issues, one blocker, a missing acceptance criteria story, an unowned task):
+
+```sh
+JIRA_SITE=https://your-site.atlassian.net JIRA_EMAIL=you@example.com \
+JIRA_API_TOKEN=your-token JIRA_PROJECT=SHIP pnpm seed
+```
+
+## License
+
+MIT
