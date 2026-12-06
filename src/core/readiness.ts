@@ -153,7 +153,13 @@ export function scoreRelease(
     const daysLeft = daysBetween(now, due);
     const share = issues.length ? done.length / issues.length : 1;
     let level: CheckLevel = 'pass';
-    let detail = `Release date ${version.releaseDate}, ${daysLeft} days away.`;
+    let detail = version.released
+      ? `Released on ${version.releaseDate}.`
+      : daysLeft > 0
+        ? `Release date ${version.releaseDate}, ${plural(daysLeft, 'day', 'days')} away.`
+        : daysLeft === 0
+          ? `Release date ${version.releaseDate} is today.`
+          : `Release date ${version.releaseDate} has passed, but all work is done.`;
     let penalty = 0;
     if (!version.released && daysLeft < 0 && open.length > 0) {
       level = 'fail';

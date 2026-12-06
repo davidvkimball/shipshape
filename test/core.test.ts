@@ -208,3 +208,25 @@ test('inline defaults in core match DEFAULT_CONFIG', async () => {
   const old = issue({ key: 'S-1', statusCategory: 'new', updated: new Date(NOW.getTime() - DEFAULT_CONFIG.staleDays * 86_400_000).toISOString() });
   assert.deepEqual(scoreRelease(version, [old], { now: NOW }).checks.find((c) => c.id === 'stale')!.issueKeys, ['S-1']);
 });
+
+test('cleanSummary leaves real words and acronyms alone', () => {
+  assert.equal(cleanSummary('Fixture loading slow', true), 'Fixed: fixture loading slow');
+  assert.equal(cleanSummary('Resolver crashes on save', true), 'Fixed: resolver crashes on save');
+  assert.equal(cleanSummary('Bugs in CSV export', true), 'Fixed: bugs in CSV export');
+  assert.equal(cleanSummary('Fixed-price orders round wrong', true), 'Fixed: fixed-price orders round wrong');
+  assert.equal(cleanSummary('HTTPS-only cookies', false), 'HTTPS-only cookies');
+  assert.equal(cleanSummary('CSV-export adds header', false), 'CSV-export adds header');
+  assert.equal(cleanSummary('[BE] API returns 500', true), 'Fixed: API returns 500');
+  assert.equal(cleanSummary('SSO login loops', true), 'Fixed: SSO login loops');
+  assert.equal(cleanSummary('UI - dark mode', false), 'Dark mode');
+  assert.equal(cleanSummary('Bugfix: totals', true), 'Fixed: totals');
+});
+
+test('schedule wording for released, today and past due but done', () => {
+  const at = (releaseDate: string, released = false) =>
+    scoreRelease({ ...version, releaseDate, released }, [issue({ key: 'S-1' })], { now: NOW }).checks.find((c) => c.id === 'schedule')!.detail;
+  assert.equal(at('2026-11-01', true), 'Released on 2026-11-01.');
+  assert.equal(at('2026-11-01'), 'Release date 2026-11-01 has passed, but all work is done.');
+  assert.equal(at('2026-12-11'), 'Release date 2026-12-11, 1 day away.');
+  assert.equal(at('2026-12-10'), 'Release date 2026-12-10 is today.');
+});

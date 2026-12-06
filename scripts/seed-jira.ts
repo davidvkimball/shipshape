@@ -55,7 +55,8 @@ for (const s of SAMPLE_ISSUES) {
         priority: { name: s.priority },
         labels: s.labels ?? [],
         fixVersions: [{ id: version.id }],
-        ...(s.unassigned ? {} : { assignee: { accountId: me.accountId } }),
+        // Explicit null so the project's default assignee does not kick in.
+        assignee: s.unassigned ? null : { accountId: me.accountId },
       },
     },
   });

@@ -22,15 +22,20 @@ export function cleanSummary(summary: string, isFix: boolean): string {
   let s = summary.trim();
   // Drop leading tags like "[FE]", "(api)", "BE:" or "UI -".
   for (;;) {
-    const next = s.replace(/^(\[[^\]]*\]|\([^)]*\)|[A-Z]{2,6}\s*[:\-|])\s*/, '');
+    // An acronym only counts as a tag with "X:" or "X - " / "X | ", so "HTTPS-only" survives.
+    const next = s.replace(/^(\[[^\]]*\]|\([^)]*\)|[A-Z]{2,6}(?::|\s+[-|](?=\s)))\s*/, '');
     if (next === s) break;
     s = next;
   }
-  if (isFix) s = s.replace(/^(fix(es|ed)?|bug(fix)?|resolve[sd]?|hotfix)\s*[:\-]?\s*/i, '');
+  // Whole words only: "Fixture", "Resolver", "Bugs" and "Fixed-price" are left alone.
+  if (isFix) s = s.replace(/^(fix(es|ed)?|bug(fix)?|resolve[sd]?|hotfix)(?![\w-])\s*[:\-]?\s*/i, '');
   s = s.replace(/\s+/g, ' ').replace(/[.\s]+$/, '');
   if (!s) return summary.trim();
   s = s.charAt(0).toUpperCase() + s.slice(1);
-  return isFix ? `Fixed: ${s.charAt(0).toLowerCase()}${s.slice(1)}` : s;
+  if (!isFix) return s;
+  // Keep acronyms like "API" or "SSO" intact.
+  const keepCase = s.length > 1 && s.charAt(1) !== s.charAt(1).toLowerCase();
+  return `Fixed: ${keepCase ? s : s.charAt(0).toLowerCase() + s.slice(1)}`;
 }
 
 export function buildReleaseNotes(version: ReleaseVersion, issues: ReleaseIssue[], skipLabels: Iterable<string> = SKIP_LABELS): ReleaseNotes {

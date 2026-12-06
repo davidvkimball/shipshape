@@ -115,7 +115,9 @@ interface PublishPayload extends ActionPayload {
 }
 
 export async function publishReleaseNotes(payload: PublishPayload) {
-  const spaceKey = payload.spaceKey?.trim().toUpperCase();
+  // Personal space keys start with "~" and are case sensitive.
+  const rawSpace = payload.spaceKey?.trim();
+  const spaceKey = rawSpace?.startsWith('~') ? rawSpace : rawSpace?.toUpperCase();
   if (!spaceKey) return { error: 'Ask the user which Confluence space key to publish to (for example ENG).' };
 
   let markdown = payload.markdown?.trim();
@@ -129,7 +131,7 @@ export async function publishReleaseNotes(payload: PublishPayload) {
     fallbackTitle = result.notes.title;
   }
 
-  const title = payload.title?.trim() || titleFrom(markdown, fallbackTitle);
+  const title = (payload.title?.trim() || titleFrom(markdown, fallbackTitle)).slice(0, 255);
   try {
     const page = await createPage(spaceKey, title, markdownToStorage(withoutTitle(markdown)));
     return { published: true, title: page.title, url: page.url };

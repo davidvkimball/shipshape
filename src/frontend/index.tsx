@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import ForgeReconciler, {
   Box,
   Button,
@@ -80,16 +80,21 @@ function App() {
   const [versionId, setVersionId] = useState<string | undefined>();
   const [result, setResult] = useState<AnalyseResult | null>(null);
   const [loading, setLoading] = useState(false);
+  // Only the newest request may update the page, so a slow earlier answer
+  // never overwrites the release the user just picked.
+  const latest = useRef(0);
 
   const load = async (id?: string) => {
     if (!projectKey) return;
+    const ticket = ++latest.current;
     setLoading(true);
     try {
-      setResult((await invoke('analyse', { projectKey, versionId: id })) as AnalyseResult);
+      const r = (await invoke('analyse', { projectKey, versionId: id })) as AnalyseResult;
+      if (ticket === latest.current) setResult(r);
     } catch (e) {
-      setResult({ error: e instanceof Error ? e.message : String(e) });
+      if (ticket === latest.current) setResult({ error: e instanceof Error ? e.message : String(e) });
     } finally {
-      setLoading(false);
+      if (ticket === latest.current) setLoading(false);
     }
   };
 

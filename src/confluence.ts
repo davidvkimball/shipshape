@@ -27,7 +27,7 @@ export async function createPage(spaceKey: string, title: string, storageBody: s
   });
   if (!res.ok) {
     const text = await res.text();
-    if (res.status === 400 && /title/i.test(text)) throw new Error(`A page called "${title}" already exists in ${spaceKey}. Pick a different title.`);
+    if (res.status === 400 && /already exists/i.test(text)) throw new Error(`A page called "${title}" already exists in ${spaceKey}. Pick a different title.`);
     throw new Error(`Confluence did not create the page (${res.status}).`);
   }
   const page = (await res.json()) as { id: string; title: string; _links?: { base?: string; webui?: string } };

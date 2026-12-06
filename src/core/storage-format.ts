@@ -12,9 +12,15 @@ export function escapeXml(text: string): string {
 }
 
 function inline(text: string): string {
-  return escapeXml(text)
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Split out code spans first so bold never straddles a <code> tag.
+  return text
+    .split(/(`[^`]+`)/)
+    .map((part) =>
+      /^`[^`]+`$/.test(part)
+        ? `<code>${escapeXml(part.slice(1, -1))}</code>`
+        : escapeXml(part).replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>'),
+    )
+    .join('');
 }
 
 export function markdownToStorage(markdown: string): string {
@@ -58,11 +64,11 @@ export function markdownToStorage(markdown: string): string {
 
 /** The first "# Heading" in the markdown, used as the page title. */
 export function titleFrom(markdown: string, fallback: string): string {
-  const m = /^#\s+(.+)$/m.exec(markdown);
+  const m = /^#[ \t]+(.+)$/m.exec(markdown);
   return (m ? m[1] : fallback).trim().slice(0, 255);
 }
 
 /** Drop the first H1 since Confluence shows the title separately. */
 export function withoutTitle(markdown: string): string {
-  return markdown.replace(/^#\s+.+\n?/m, '');
+  return markdown.replace(/^#[ \t]+.+\n?/m, '');
 }

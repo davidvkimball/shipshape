@@ -22,3 +22,10 @@ test('title helpers', () => {
   assert.equal(titleFrom('- x', 'fallback'), 'fallback');
   assert.equal(withoutTitle('# T\n\n## New\n- x\n'), '\n## New\n- x\n');
 });
+
+test('bold and code never interleave, title regex stays on one line', () => {
+  assert.equal(markdownToStorage('- **a `b** c`'), '<ul><li>**a <code>b** c</code></li></ul>');
+  assert.equal(markdownToStorage('**bold** and `**not bold**`'), '<p><strong>bold</strong> and <code>**not bold**</code></p>');
+  assert.equal(titleFrom('#\n\nBody text', 'fallback'), 'fallback');
+  assert.equal(withoutTitle('#\n\nBody text'), '#\n\nBody text');
+});
