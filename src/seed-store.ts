@@ -21,6 +21,11 @@ export const forgeSeedJira: SeedJira = {
   project: async (key) => body(await get(route`/rest/api/3/project/${key}`), 'read the project'),
   myself: async () => body(await get(route`/rest/api/3/myself`), 'read your account'),
   versions: async (key) => body(await get(route`/rest/api/3/project/${key}/versions`), 'read the releases'),
+  issuesInVersion: async (versionId) => {
+    const res = await post(route`/rest/api/3/search/jql`, { jql: `fixVersion = ${Number(versionId)}`, fields: ['summary'], maxResults: 100 });
+    const page = await body<{ issues: { key: string; fields: { summary: string } }[] }>(res, 'read the release');
+    return page.issues.map((i) => ({ key: i.key, summary: i.fields.summary }));
+  },
   createVersion: async (data) => body(await post(route`/rest/api/3/version`, data), 'create the release'),
   createIssue: async (data) => body(await post(route`/rest/api/3/issue`, data), 'create an issue'),
   transitions: async (key) => body(await get(route`/rest/api/3/issue/${key}/transitions`), 'read transitions'),

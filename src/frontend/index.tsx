@@ -34,6 +34,7 @@ interface AnalyseResult {
   history?: Snapshot[];
   trend?: Trend | null;
   skipLabels?: string[];
+  noRelease?: boolean;
   error?: string;
 }
 
@@ -139,7 +140,7 @@ function App() {
   }, [projectKey, versionId]);
 
   // Nothing to check (a fresh project, or a judge's test site): offer the sample release.
-  const empty = Boolean(result?.error && !result.report);
+  const empty = Boolean(result?.noRelease);
   useEffect(() => {
     if (!empty || sample) return;
     invoke('sampleStatus')
@@ -157,8 +158,11 @@ function App() {
         return;
       }
       setSeedMessage(r.warnings?.length ? r.warnings.join(' ') : null);
-      setVersionId(r.versionId);
-      await load(r.versionId);
+      // Picking the release loads it (see the effect above). Jira search can lag a moment
+      // behind brand new issues, so check once more shortly after.
+      const id = r.versionId;
+      setVersionId(id);
+      setTimeout(() => load(id), 3000);
     } catch (e) {
       setSeedMessage(e instanceof Error ? e.message : String(e));
     } finally {

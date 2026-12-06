@@ -18,7 +18,7 @@ import { forgeSeedJira } from './seed-store';
 async function analyse(projectKey: string, versionQuery?: string, cloudId?: string) {
   const versions = await getVersions(projectKey);
   const version = pickVersion(versions, versionQuery);
-  if (!version) return { versions, error: `No release found in ${projectKey}${versionQuery ? ` matching "${versionQuery}"` : ''}.` };
+  if (!version) return { versions, noRelease: versions.length === 0, error: `No release found in ${projectKey}${versionQuery ? ` matching "${versionQuery}"` : ''}.` };
   const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
   const pullRequests = await getPullRequestStatuses(cloudId, issues);
   const report = scoreRelease(version, issues, { config, pullRequests });

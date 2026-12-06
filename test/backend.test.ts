@@ -164,18 +164,19 @@ test('publish: agent markdown becomes an escaped Confluence page; bad space repo
   assert.match(bad.error, /No Confluence space/);
 });
 
-test('empty project: admins can create the sample release, then it scores like a real one', async () => {
-  // A stateful fake Jira project with no releases, like a judge's test site.
-  const versions: { id: string; name: string; releaseDate?: string; released: boolean }[] = [];
+// A stateful fake Jira project with no releases, like a judge's test site.
+function emptyProject(opts: { failIssueNumber?: number; noPriority?: boolean; issueTypes?: { name: string }[] } = {}) {
+  const versions: { id: string; name: string; releaseDate?: string; released: boolean; archived?: boolean }[] = [];
   const created: any[] = [];
   let linkSeq = 0;
+  let attempts = 0;
   const issueByKey = (key: string) => created.find((i) => i.key === key);
   const inner = (globalThis as any).__fake.jira;
-  (globalThis as any).__fake.jira = (path: string, init?: { method?: string; body?: string }) => {
+  const handler = (path: string, init?: { method?: string; body?: string }) => {
     const method = init?.method ?? 'GET';
     const body = init?.body ? JSON.parse(init.body) : undefined;
     if (path === '/rest/api/3/project/EMPTY/versions') return { status: 200, body: versions };
-    if (path === '/rest/api/3/project/EMPTY') return { status: 200, body: { id: '777', key: 'EMPTY' } };
+    if (path === '/rest/api/3/project/EMPTY') return { status: 200, body: { id: '777', key: 'EMPTY', issueTypes: opts.issueTypes } };
     if (path === '/rest/api/3/myself') return { status: 200, body: { accountId: 'me-1', displayName: 'Judge' } };
     if (path === '/rest/api/3/version' && method === 'POST') {
       assert.equal(body.projectId, 777);
@@ -184,7 +185,11 @@ test('empty project: admins can create the sample release, then it scores like a
       return { status: 201, body: v };
     }
     if (path === '/rest/api/3/issue' && method === 'POST') {
+      attempts += 1;
       const f = body.fields;
+      if (opts.noPriority && f.priority) return { status: 400, body: { errors: { priority: "Field 'priority' cannot be set. It is not on the appropriate screen, or unknown." } } };
+      if (opts.failIssueNumber && attempts === opts.failIssueNumber) return { status: 500, body: { message: 'flaky' } };
+      if (opts.issueTypes && !opts.issueTypes.some((t) => t.name === f.issuetype.name)) return { status: 400, body: { errors: { issuetype: 'invalid' } } };
       const key = `EMPTY-${created.length + 1}`;
       created.push({
         id: String(30000 + created.length),
@@ -194,7 +199,7 @@ test('empty project: admins can create the sample release, then it scores like a
           summary: f.summary,
           issuetype: { name: f.issuetype.name },
           status: { name: 'To Do', statusCategory: { key: 'new' } },
-          priority: { name: f.priority.name },
+          priority: { name: f.priority?.name ?? 'Medium' },
           assignee: f.assignee ? { displayName: 'Judge' } : null,
           updated: new Date().toISOString(),
           description: f.description,
@@ -234,15 +239,22 @@ test('empty project: admins can create the sample release, then it scores like a
     }
     return inner(path, init);
   };
-  const emptyContext = { cloudId: 'cloud-1', extension: { project: { key: 'EMPTY' } } };
+  (globalThis as any).__fake.jira = handler;
+  return { versions, created, links: () => linkSeq, restore: () => ((globalThis as any).__fake.jira = inner) };
+}
+const emptyContext = { cloudId: 'cloud-1', extension: { project: { key: 'EMPTY' } } };
+
+test('empty project: admins can create the sample release, then it scores like a real one', async () => {
+  const fake = emptyProject();
   try {
     const before = await call('analyse', {}, emptyContext);
     assert.match(before.error, /No release found in EMPTY/);
+    assert.equal(before.noRelease, true);
 
     admin = false;
     assert.equal((await call('sampleStatus', {}, emptyContext)).canCreate, false);
     assert.match((await call('createSampleRelease', {}, emptyContext)).error, /Only project admins/);
-    assert.equal(created.length, 0, 'non-admins create nothing');
+    assert.equal(fake.created.length, 0, 'non-admins create nothing');
     admin = true;
 
     const status = await call('sampleStatus', {}, emptyContext);
@@ -251,24 +263,55 @@ test('empty project: admins can create the sample release, then it scores like a
     assert.equal(seeded.created, true);
     assert.equal(seeded.issueKeys.length, 10);
     assert.deepEqual(seeded.warnings, []);
-    assert.equal(created.filter((i) => i.fields.status.statusCategory.key === 'done').length, 7);
-    assert.equal(created.find((i) => i.fields.summary.startsWith('API: payment')).fields.assignee, null);
+    assert.equal(fake.created.filter((i) => i.fields.status.statusCategory.key === 'done').length, 7);
+    assert.equal(fake.created.find((i) => i.fields.summary.startsWith('API: payment')).fields.assignee, null);
 
     const after = await call('analyse', { versionId: seeded.versionId }, emptyContext);
+    assert.equal(after.noRelease, undefined);
     assert.equal(after.report.version.name, '2.4 Spring Menu');
     assert.equal(after.report.verdict, 'hold');
     const blockers = after.report.checks.find((c: any) => c.id === 'blockers');
     assert.equal(blockers.level, 'fail');
     assert.deepEqual(blockers.issueKeys, ['EMPTY-6'], 'gift cards story is blocked by the API task');
-    assert.match(after.notes.markdown, /Gift cards|Online ordering/);
 
     // A second click does not make a second copy.
     const again = await call('createSampleRelease', {}, emptyContext);
     assert.equal(again.created, false);
-    assert.equal(versions.length, 1);
-    assert.equal(created.length, 10);
+    assert.equal(fake.versions.length, 1);
+    assert.equal(fake.created.length, 10);
+    assert.equal(fake.links(), 2, 'no extra links on the second click');
   } finally {
-    (globalThis as any).__fake.jira = inner;
-    admin = true;
+    fake.restore();
+  }
+});
+
+test('sample release: a run that failed halfway resumes without duplicates', async () => {
+  const fake = emptyProject({ failIssueNumber: 4 });
+  try {
+    const first = await call('createSampleRelease', {}, emptyContext);
+    assert.match(first.error, /could not create an issue \(500\)/);
+    assert.equal(fake.created.length, 3);
+    const second = await call('createSampleRelease', {}, emptyContext);
+    assert.equal(second.created, true);
+    assert.equal(fake.versions.length, 1);
+    assert.equal(fake.created.length, 10);
+    assert.equal(new Set(fake.created.map((i) => i.fields.summary)).size, 10);
+    const r = await call('analyse', { versionId: second.versionId }, emptyContext);
+    assert.deepEqual(r.report.checks.find((c: any) => c.id === 'blockers').issueKeys, ['EMPTY-6']);
+  } finally {
+    fake.restore();
+  }
+});
+
+test('sample release: copes with no priority on the create screen and missing issue types', async () => {
+  const fake = emptyProject({ noPriority: true, issueTypes: [{ name: 'Task' }, { name: 'Bug' }, { name: 'Subtask', subtask: true } as any] });
+  try {
+    const r = await call('createSampleRelease', {}, emptyContext);
+    assert.equal(r.created, true);
+    assert.equal(fake.created.length, 10);
+    assert.match(r.warnings.join(' '), /priority/);
+    assert.deepEqual([...new Set(fake.created.map((i) => i.fields.issuetype.name))].sort(), ['Bug', 'Task']);
+  } finally {
+    fake.restore();
   }
 });

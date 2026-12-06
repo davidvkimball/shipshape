@@ -34,6 +34,13 @@ const client: SeedJira = {
   project: (key) => jira(`/rest/api/3/project/${e(key)}`),
   myself: () => jira('/rest/api/3/myself'),
   versions: (key) => jira(`/rest/api/3/project/${e(key)}/versions`),
+  issuesInVersion: async (versionId) => {
+    const page = await jira<{ issues: { key: string; fields: { summary: string } }[] }>('/rest/api/3/search/jql', {
+      method: 'POST',
+      body: { jql: `fixVersion = ${Number(versionId)}`, fields: ['summary'], maxResults: 100 },
+    });
+    return page.issues.map((i) => ({ key: i.key, summary: i.fields.summary }));
+  },
   createVersion: (body) => jira('/rest/api/3/version', { method: 'POST', body }),
   createIssue: (body) => jira('/rest/api/3/issue', { method: 'POST', body }),
   transitions: (key) => jira(`/rest/api/3/issue/${e(key)}/transitions`),
@@ -49,9 +56,9 @@ const result = await seedSampleRelease(client, JIRA_PROJECT, {
   openBlockers: (issue) => mapIssue(issue).openBlockers,
 });
 if (!result.created) {
-  console.log(`${JIRA_PROJECT} already has a release named ${result.versionName}; nothing created.`);
+  console.log(`${JIRA_PROJECT} already has the complete sample release ${result.versionName}; nothing created.`);
 } else {
-  console.log(`Created ${result.versionName} with ${result.issueKeys.join(', ')}`);
+  console.log(`${result.versionName}: ${result.issueKeys.join(', ')}`);
 }
 for (const w of result.warnings) console.warn(w);
 console.log('\nDone. Open the project, then Apps > Shipshape. Note: the stale work check needs issues untouched for 14 days, so it will not show on fresh data.');
