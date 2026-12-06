@@ -25,7 +25,7 @@ Every team has the same Thursday ritual: someone opens the release, scrolls, and
 | Clear acceptance criteria | Stories have no acceptance criteria or a near empty description |
 | Unfinished work | Work is still in To Do or In Progress |
 
-Every check is a plain rule with the issue keys attached, so the score is never a black box.
+Every check is a plain rule with the issue keys attached, so the score is never a black box. Project admins can tune the rules under Project settings > Shipshape: the stale threshold, which labels stay out of release notes, and whether to check acceptance criteria.
 
 ## Release notes
 
@@ -34,6 +34,7 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 ## Built on Forge
 
 - `jira:projectPage` in UI Kit (`src/frontend/index.tsx`)
+- `jira:projectSettingsPage` in UI Kit (`src/frontend/settings.tsx`): per project rules, saved in Forge storage, editable only by project admins (checked on the server)
 - `jira:issuePanel` in UI Kit (`src/frontend/issue.tsx`): on any issue, see the release verdict and whether this issue is holding it up
 - `rovo:agent` with three actions: Check release readiness, Draft release notes, and Publish release notes to Confluence
 - Jira and Confluence REST APIs through `@forge/api` as the signed in user, so everyone sees only what they already can. Scopes: `read:jira-work`, `storage:app`, `read:space:confluence`, `write:page:confluence`
