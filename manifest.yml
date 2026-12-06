@@ -6,6 +6,13 @@ modules:
         function: resolver
       render: native
       title: Shipshape
+  jira:projectSettingsPage:
+    - key: shipshape-settings
+      resource: settings
+      resolver:
+        function: resolver
+      render: native
+      title: Shipshape
   jira:issuePanel:
     - key: shipshape-issue-panel
       resource: issue
@@ -107,6 +114,8 @@ resources:
     path: src/frontend/index.tsx
   - key: issue
     path: src/frontend/issue.tsx
+  - key: settings
+    path: src/frontend/settings.tsx
   - key: icons
     path: static/icons
   - key: agent-prompt

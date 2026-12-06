@@ -179,3 +179,32 @@ test('issueRole explains one issue in the context of its release', async () => {
   assert.deepEqual(issueRole(r, 'S-2').problems.map((p) => p.id), ['blockers', 'urgent-open', 'unassigned']);
   assert.equal(issueRole(r, 'S-3').summary, 'This issue is on the risk list for 2.4: open bugs.');
 });
+
+test('config changes stale threshold, acceptance check and skipped labels', async () => {
+  const { normalizeConfig, DEFAULT_CONFIG } = await import('../src/core/config.ts');
+  const cfg = normalizeConfig({ staleDays: '3', skipLabels: ' Internal, ops ,bad label!,', requireAcceptanceCriteria: false });
+  assert.deepEqual(cfg, { staleDays: 3, skipLabels: ['internal', 'ops'], requireAcceptanceCriteria: false });
+  assert.deepEqual(normalizeConfig(null), DEFAULT_CONFIG);
+  assert.equal(normalizeConfig({ staleDays: -5 }).staleDays, 14);
+  assert.equal(normalizeConfig({ staleDays: 9999 }).staleDays, 365);
+
+  const issues = [
+    issue({ key: 'S-1', type: 'Story', descriptionText: '', statusCategory: 'indeterminate', updated: '2026-12-05T00:00:00Z' }),
+    issue({ key: 'S-2', labels: ['ops'] }),
+  ];
+  const strict = scoreRelease(version, issues, { now: NOW });
+  const relaxed = scoreRelease(version, issues, { now: NOW, config: cfg });
+  assert.ok(strict.checks.some((c) => c.id === 'acceptance'));
+  assert.ok(!relaxed.checks.some((c) => c.id === 'acceptance'));
+  assert.equal(strict.checks.find((c) => c.id === 'stale')!.level, 'pass');
+  assert.deepEqual(relaxed.checks.find((c) => c.id === 'stale')!.issueKeys, ['S-1']);
+  assert.deepEqual(buildReleaseNotes(version, issues, cfg.skipLabels).skipped, ['S-2']);
+});
+
+test('inline defaults in core match DEFAULT_CONFIG', async () => {
+  const { DEFAULT_CONFIG } = await import('../src/core/config.ts');
+  const { SKIP_LABELS } = await import('../src/core/notes.ts');
+  assert.deepEqual([...SKIP_LABELS].sort(), [...DEFAULT_CONFIG.skipLabels].sort());
+  const old = issue({ key: 'S-1', statusCategory: 'new', updated: new Date(NOW.getTime() - DEFAULT_CONFIG.staleDays * 86_400_000).toISOString() });
+  assert.deepEqual(scoreRelease(version, [old], { now: NOW }).checks.find((c) => c.id === 'stale')!.issueKeys, ['S-1']);
+});

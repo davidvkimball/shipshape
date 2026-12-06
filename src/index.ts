@@ -6,16 +6,17 @@ import { trendOf } from './core/history';
 import { getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
 import { recordSnapshot } from './history-store';
 import { createPage } from './confluence';
+import { canAdminister, getConfig, saveConfig } from './config-store';
 import { markdownToStorage, titleFrom, withoutTitle } from './core/storage-format';
 
 async function analyse(projectKey: string, versionQuery?: string) {
   const versions = await getVersions(projectKey);
   const version = pickVersion(versions, versionQuery);
   if (!version) return { versions, error: `No release found in ${projectKey}${versionQuery ? ` matching "${versionQuery}"` : ''}.` };
-  const issues = await getReleaseIssues(version.id);
-  const report = scoreRelease(version, issues);
+  const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
+  const report = scoreRelease(version, issues, { config });
   const history = await recordSnapshot(projectKey, report);
-  return { versions, report, notes: buildReleaseNotes(version, issues), history, trend: trendOf(history) };
+  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history) };
 }
 
 // ---- UI resolver (Jira project page) ----
@@ -36,7 +37,9 @@ resolver.define('issueRole', async ({ context }) => {
   const versions = await getIssueFixVersions(issueKey);
   const version = versions.find((v) => !v.released) ?? versions[0];
   if (!version) return { noRelease: true };
-  const report = scoreRelease(version, await getReleaseIssues(version.id));
+  const projectKey: string = (context as any)?.extension?.project?.key ?? issueKey.split('-')[0];
+  const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
+  const report = scoreRelease(version, issues, { config });
   return {
     release: version.name,
     score: report.score,
@@ -44,6 +47,25 @@ resolver.define('issueRole', async ({ context }) => {
     headline: report.headline,
     role: issueRole(report, issueKey),
   };
+});
+
+// Project settings page. The project always comes from the page context, never the payload.
+function settingsProject(context: unknown): string | undefined {
+  return (context as any)?.extension?.project?.key;
+}
+
+resolver.define('getSettings', async ({ context }) => {
+  const projectKey = settingsProject(context);
+  if (!projectKey) return { error: 'Open Shipshape settings from a Jira project.' };
+  const [config, canEdit] = await Promise.all([getConfig(projectKey), canAdminister(projectKey)]);
+  return { projectKey, config, canEdit };
+});
+
+resolver.define('saveSettings', async ({ payload, context }) => {
+  const projectKey = settingsProject(context);
+  if (!projectKey) return { error: 'Open Shipshape settings from a Jira project.' };
+  if (!(await canAdminister(projectKey))) return { error: 'Only project admins can change Shipshape settings.' };
+  return { projectKey, config: await saveConfig(projectKey, (payload as { config?: unknown }).config), saved: true };
 });
 
 export const handler = resolver.getDefinitions();

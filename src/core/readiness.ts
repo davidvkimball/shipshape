@@ -1,3 +1,4 @@
+import type { ShipshapeConfig } from './config';
 import type {
   CheckLevel,
   CheckResult,
@@ -8,7 +9,6 @@ import type {
 } from './types';
 
 const DAY = 24 * 60 * 60 * 1000;
-const STALE_DAYS = 14;
 const MIN_DESCRIPTION = 40;
 const HIGH_PRIORITIES = new Set(['highest', 'blocker', 'critical', 'high']);
 const STORY_TYPES = new Set(['story', 'feature', 'new feature', 'improvement']);
@@ -19,6 +19,7 @@ const LEVEL_RANK: Record<CheckLevel, number> = { fail: 2, warn: 1, pass: 0 };
 
 export interface ReadinessOptions {
   now?: Date;
+  config?: ShipshapeConfig;
 }
 
 function daysBetween(a: Date, b: Date): number {
@@ -52,6 +53,9 @@ export function scoreRelease(
   options: ReadinessOptions = {},
 ): ReadinessReport {
   const now = options.now ?? new Date();
+  // Defaults match DEFAULT_CONFIG in ./config (kept type-only so tests run without a bundler).
+  const STALE_DAYS = options.config?.staleDays ?? 14;
+  const requireAcceptance = options.config?.requireAcceptanceCriteria ?? true;
   const open = issues.filter((i) => i.statusCategory !== 'done');
   const done = issues.filter((i) => i.statusCategory === 'done');
 
@@ -102,7 +106,7 @@ export function scoreRelease(
     }),
   );
 
-  checks.push(
+  if (requireAcceptance) checks.push(
     check(
       'acceptance',
       'Clear acceptance criteria',

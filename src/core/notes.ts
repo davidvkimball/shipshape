@@ -33,7 +33,8 @@ export function cleanSummary(summary: string, isFix: boolean): string {
   return isFix ? `Fixed: ${s.charAt(0).toLowerCase()}${s.slice(1)}` : s;
 }
 
-export function buildReleaseNotes(version: ReleaseVersion, issues: ReleaseIssue[]): ReleaseNotes {
+export function buildReleaseNotes(version: ReleaseVersion, issues: ReleaseIssue[], skipLabels: Iterable<string> = SKIP_LABELS): ReleaseNotes {
+  const skip = new Set([...skipLabels].map((l) => l.toLowerCase()));
   const done = issues.filter((i) => i.statusCategory === 'done');
   const skipped: string[] = [];
   const sections: NoteSection[] = [
@@ -43,7 +44,7 @@ export function buildReleaseNotes(version: ReleaseVersion, issues: ReleaseIssue[
   ];
 
   for (const issue of done) {
-    if (issue.labels.some((l) => SKIP_LABELS.has(l.toLowerCase())) || issue.type.toLowerCase() === 'sub-task' || issue.type.toLowerCase() === 'subtask') {
+    if (issue.labels.some((l) => skip.has(l.toLowerCase())) || issue.type.toLowerCase() === 'sub-task' || issue.type.toLowerCase() === 'subtask') {
       skipped.push(issue.key);
       continue;
     }
