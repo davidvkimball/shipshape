@@ -28,7 +28,9 @@ const issues: ReleaseIssue[] = SAMPLE_ISSUES.map((s) => {
 
 const releaseDate = new Date(now.getTime() + SAMPLE_VERSION.releaseDays * day).toISOString().slice(0, 10);
 const version = { id: '10010', name: SAMPLE_VERSION.name, releaseDate, released: false };
-const report = scoreRelease(version, issues, { now });
+// Pretend a connected GitHub has linked PRs: SHIP-4 is done in Jira but its PR is still open.
+const pullRequests = new Map([[keyOf('A'), ['MERGED']], [keyOf('D'), ['OPEN']]]);
+const report = scoreRelease(version, issues, { now, pullRequests });
 const notes = buildReleaseNotes(version, issues);
 
 const mark = { pass: 'PASS ', warn: 'WATCH', fail: 'FIX  ' } as const;
