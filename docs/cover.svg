@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Adwaita Sans, Liberation Sans, sans-serif">
+  <rect width="1500" height="1000" fill="#0B1F3A"/>
+  <text x="90" y="200" fill="#FFFFFF" font-size="118" font-weight="300" letter-spacing="-2">shipshape</text>
+  <text x="96" y="275" fill="#9FB3C8" font-size="40" font-weight="300">Is the release ready? Ask Jira.</text>
+  <text x="96" y="345" fill="#9FB3C8" font-size="30" font-weight="300">A Forge app and Rovo agent for Jira and Confluence</text>
+
+  <!-- big verdict tile -->
+  <rect x="90" y="430" width="560" height="470" fill="#1F845A"/>
+  <text x="125" y="500" fill="#FFFFFF" font-size="34" font-weight="600" letter-spacing="2">SHIP IT</text>
+  <text x="118" y="760" fill="#FFFFFF" font-size="260" font-weight="300" letter-spacing="-8">92</text>
+  <text x="125" y="860" fill="#DCFFF1" font-size="34" font-weight="300">2.4 Spring Menu, out of 100</text>
+
+  <!-- small tiles -->
+  <rect x="680" y="430" width="350" height="225" fill="#0C66E4"/>
+  <text x="710" y="490" fill="#FFFFFF" font-size="28" font-weight="600" letter-spacing="1">BLOCKED</text>
+  <text x="706" y="625" fill="#FFFFFF" font-size="120" font-weight="300">0</text>
+
+  <rect x="1060" y="430" width="350" height="225" fill="#AE2E24"/>
+  <text x="1090" y="490" fill="#FFFFFF" font-size="28" font-weight="600" letter-spacing="1">OPEN BUGS</text>
+  <text x="1086" y="625" fill="#FFFFFF" font-size="120" font-weight="300">1</text>
+
+  <rect x="680" y="675" width="350" height="225" fill="#6E5DC6"/>
+  <text x="710" y="735" fill="#FFFFFF" font-size="28" font-weight="600" letter-spacing="1">TREND</text>
+  <text x="706" y="870" fill="#FFFFFF" font-size="120" font-weight="300">+54</text>
+
+  <rect x="1060" y="675" width="350" height="225" fill="#E2B203"/>
+  <text x="1090" y="735" fill="#172B4D" font-size="28" font-weight="600" letter-spacing="1">RELEASE NOTES</text>
+  <text x="1090" y="800" fill="#172B4D" font-size="30" font-weight="300">New 3</text>
+  <text x="1090" y="842" fill="#172B4D" font-size="30" font-weight="300">Improved 1</text>
+  <text x="1090" y="884" fill="#172B4D" font-size="30" font-weight="300">Fixed 2</text>
+</svg>
