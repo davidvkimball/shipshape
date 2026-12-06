@@ -5,6 +5,8 @@ export type StatusCategory = 'new' | 'indeterminate' | 'done';
 
 export interface ReleaseIssue {
   key: string;
+  /** Numeric Jira issue id, used to build the Teamwork Graph ARI. */
+  id?: string;
   summary: string;
   type: string;
   status: string;

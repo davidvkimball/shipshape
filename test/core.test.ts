@@ -230,3 +230,30 @@ test('schedule wording for released, today and past due but done', () => {
   assert.equal(at('2026-12-11'), 'Release date 2026-12-11, 1 day away.');
   assert.equal(at('2026-12-10'), 'Release date 2026-12-10 is today.');
 });
+
+test('code merged check uses Teamwork Graph PR statuses, and is skipped without them', async () => {
+  const { unmergedDoneIssues } = await import('../src/core/readiness.ts');
+  const issues = [
+    issue({ key: 'S-1' }),
+    issue({ key: 'S-2' }),
+    issue({ key: 'S-3' }),
+    issue({ key: 'S-4', statusCategory: 'indeterminate' }),
+    issue({ key: 'S-5' }),
+  ];
+  const prs = new Map([
+    ['S-1', ['MERGED']],
+    ['S-2', ['OPEN']],
+    ['S-3', ['DECLINED', 'MERGED']],
+    ['S-4', ['OPEN']],
+    ['S-5', ['draft']],
+  ]);
+  assert.deepEqual(unmergedDoneIssues(issues, prs), ['S-2', 'S-5']);
+  const withGraph = scoreRelease(version, issues, { now: NOW, pullRequests: prs });
+  const check = withGraph.checks.find((c) => c.id === 'unmerged')!;
+  assert.equal(check.level, 'fail');
+  assert.deepEqual(check.issueKeys, ['S-2', 'S-5']);
+  const without = scoreRelease(version, issues, { now: NOW });
+  assert.equal(without.checks.find((c) => c.id === 'unmerged'), undefined);
+  // Issues with no linked PRs are never penalised.
+  assert.deepEqual(unmergedDoneIssues([issue({ key: 'S-9' })], new Map()), []);
+});

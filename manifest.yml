@@ -41,7 +41,7 @@ modules:
       name: Check release readiness
       function: fn-check-readiness
       actionVerb: GET
-      description: Scores a Jira fix version from 0 to 100 and lists blocked work, open high priority issues, open bugs, missing acceptance criteria, unowned and stale issues, and schedule risk.
+      description: Scores a Jira fix version from 0 to 100 and lists blocked work, open high priority issues, done issues whose pull request is not merged (from the Teamwork Graph), open bugs, missing acceptance criteria, unowned and stale issues, and schedule risk.
       inputs:
         projectKey:
           title: Project key
@@ -126,6 +126,8 @@ permissions:
     - storage:app
     - read:space:confluence
     - write:page:confluence
+    - read:graph:issue:jira
+    - read:graph:pull-request:external
 app:
   runtime:
     name: nodejs24.x

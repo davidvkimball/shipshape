@@ -5,16 +5,18 @@ import { issueRole, scoreRelease } from './core/readiness';
 import { trendOf } from './core/history';
 import { getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
 import { recordSnapshot } from './history-store';
+import { getPullRequestStatuses } from './teamwork-graph';
 import { createPage } from './confluence';
 import { canAdminister, getConfig, saveConfig } from './config-store';
 import { markdownToStorage, titleFrom, withoutTitle } from './core/storage-format';
 
-async function analyse(projectKey: string, versionQuery?: string) {
+async function analyse(projectKey: string, versionQuery?: string, cloudId?: string) {
   const versions = await getVersions(projectKey);
   const version = pickVersion(versions, versionQuery);
   if (!version) return { versions, error: `No release found in ${projectKey}${versionQuery ? ` matching "${versionQuery}"` : ''}.` };
   const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
-  const report = scoreRelease(version, issues, { config });
+  const pullRequests = await getPullRequestStatuses(cloudId, issues);
+  const report = scoreRelease(version, issues, { config, pullRequests });
   const history = await recordSnapshot(projectKey, report);
   return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history) };
 }
@@ -27,7 +29,7 @@ resolver.define('analyse', async ({ payload, context }) => {
   // Prefer the project the page is open in; the payload is only a fallback.
   const projectKey = (context as any)?.extension?.project?.key ?? (payload as { projectKey?: string }).projectKey;
   if (!projectKey) return { error: 'Open Shipshape from a Jira project.' };
-  return analyse(projectKey, (payload as { versionId?: string }).versionId);
+  return analyse(projectKey, (payload as { versionId?: string }).versionId, (context as any)?.cloudId);
 });
 
 // Issue panel: how does this one issue affect its release?
@@ -39,7 +41,8 @@ resolver.define('issueRole', async ({ context }) => {
   if (!version) return { noRelease: true };
   const projectKey: string = (context as any)?.extension?.project?.key ?? issueKey.split('-')[0];
   const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
-  const report = scoreRelease(version, issues, { config });
+  const pullRequests = await getPullRequestStatuses((context as any)?.cloudId, issues);
+  const report = scoreRelease(version, issues, { config, pullRequests });
   return {
     release: version.name,
     score: report.score,
@@ -75,17 +78,17 @@ export const handler = resolver.getDefinitions();
 interface ActionPayload {
   projectKey?: string;
   version?: string;
-  context?: { jira?: { projectKey?: string } };
+  context?: { cloudId?: string; jira?: { projectKey?: string } };
 }
 
 function projectFrom(payload: ActionPayload): string | undefined {
   return payload.projectKey?.trim().toUpperCase() || payload.context?.jira?.projectKey;
 }
 
-export async function checkReadiness(payload: ActionPayload) {
+export async function checkReadiness(payload: ActionPayload, context?: { cloudId?: string }) {
   const projectKey = projectFrom(payload);
   if (!projectKey) return { error: 'Ask the user which Jira project key to check (for example SHIP).' };
-  const result = await analyse(projectKey, payload.version);
+  const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId);
   if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
   const { report } = result;
   return {
@@ -100,10 +103,10 @@ export async function checkReadiness(payload: ActionPayload) {
   };
 }
 
-export async function draftReleaseNotes(payload: ActionPayload) {
+export async function draftReleaseNotes(payload: ActionPayload, context?: { cloudId?: string }) {
   const projectKey = projectFrom(payload);
   if (!projectKey) return { error: 'Ask the user which Jira project key to use (for example SHIP).' };
-  const result = await analyse(projectKey, payload.version);
+  const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId);
   if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
   return { release: result.report.version.name, markdown: result.notes.markdown, skippedIssueKeys: result.notes.skipped };
 }
@@ -114,7 +117,7 @@ interface PublishPayload extends ActionPayload {
   title?: string;
 }
 
-export async function publishReleaseNotes(payload: PublishPayload) {
+export async function publishReleaseNotes(payload: PublishPayload, context?: { cloudId?: string }) {
   // Personal space keys start with "~" and are case sensitive.
   const rawSpace = payload.spaceKey?.trim();
   const spaceKey = rawSpace?.startsWith('~') ? rawSpace : rawSpace?.toUpperCase();
@@ -125,7 +128,7 @@ export async function publishReleaseNotes(payload: PublishPayload) {
   if (!markdown) {
     const projectKey = projectFrom(payload);
     if (!projectKey) return { error: 'Ask the user which Jira project the release is in, or pass the notes as markdown.' };
-    const result = await analyse(projectKey, payload.version);
+    const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId);
     if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
     markdown = result.notes.markdown;
     fallbackTitle = result.notes.title;

@@ -14,12 +14,29 @@ const HIGH_PRIORITIES = new Set(['highest', 'blocker', 'critical', 'high']);
 const STORY_TYPES = new Set(['story', 'feature', 'new feature', 'improvement']);
 
 /** Most important first: this is the order checks are shown and the headline is picked. */
-const CHECK_ORDER = ['blockers', 'urgent-open', 'schedule', 'open-bugs', 'empty', 'unassigned', 'stale', 'acceptance', 'unfinished'];
+const CHECK_ORDER = ['blockers', 'urgent-open', 'unmerged', 'schedule', 'open-bugs', 'empty', 'unassigned', 'stale', 'acceptance', 'unfinished'];
 const LEVEL_RANK: Record<CheckLevel, number> = { fail: 2, warn: 1, pass: 0 };
 
 export interface ReadinessOptions {
   now?: Date;
   config?: ShipshapeConfig;
+  /**
+   * Linked pull request statuses per issue key from the Teamwork Graph
+   * (MERGED, OPEN, DRAFT, DECLINED, UNKNOWN). Leave undefined when the graph
+   * is not available: the code check is then skipped, never guessed.
+   */
+  pullRequests?: Map<string, string[]>;
+}
+
+/** Done in Jira, but the code is not merged: has PRs, none merged, one still open or draft. */
+export function unmergedDoneIssues(issues: ReleaseIssue[], pullRequests: Map<string, string[]>): string[] {
+  return issues
+    .filter((i) => i.statusCategory === 'done')
+    .filter((i) => {
+      const prs = (pullRequests.get(i.key) ?? []).map((s) => s.toUpperCase());
+      return prs.length > 0 && !prs.includes('MERGED') && prs.some((s) => s === 'OPEN' || s === 'DRAFT');
+    })
+    .map((i) => i.key);
 }
 
 function daysBetween(a: Date, b: Date): number {
@@ -105,6 +122,18 @@ export function scoreRelease(
       problem: (n) => `${plural(n, 'issue is', 'issues are')} still in To Do or In Progress.`,
     }),
   );
+
+  if (options.pullRequests) {
+    checks.push(
+      check('unmerged', 'Code merged', unmergedDoneIssues(issues, options.pullRequests), {
+        perIssue: 8,
+        cap: 20,
+        failAt: 2,
+        pass: 'Every done issue with a linked pull request has its code merged.',
+        problem: (n) => `${plural(n, 'issue is', 'issues are')} done in Jira, but the pull request is still open.`,
+      }),
+    );
+  }
 
   if (requireAcceptance) checks.push(
     check(

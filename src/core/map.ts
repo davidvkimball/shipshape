@@ -2,6 +2,7 @@ import type { ReleaseIssue, ReleaseVersion, StatusCategory } from './types';
 
 // Minimal shapes of the Jira REST v3 responses we read.
 export interface JiraIssue {
+  id?: string;
   key: string;
   fields: {
     summary?: string;
@@ -60,6 +61,7 @@ export function mapIssue(issue: JiraIssue): ReleaseIssue {
   }
   return {
     key: issue.key,
+    id: issue.id,
     summary: f.summary ?? '',
     type: f.issuetype?.name ?? 'Task',
     status: f.status?.name ?? '',
