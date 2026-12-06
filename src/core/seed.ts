@@ -34,6 +34,8 @@ export interface SeedOptions {
   progress?: SeedProgress;
   /** Stop before starting a new Jira step after this time (ms since epoch) and report done: false. */
   deadline?: number;
+  /** Called after every step that changed Jira, so the caller can save progress even if the run is cut off. */
+  onStep?: (progress: SeedProgress) => Promise<void>;
 }
 
 export interface SeedProgress {
@@ -89,6 +91,12 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
   let created = false;
   // Every call makes at least one step of progress, so repeated calls always finish.
   let steps = 0;
+  const step = async () => {
+    steps++;
+    if (options.onStep) await options.onStep(progress);
+  };
+  /** Status and field-screen errors that retrying will not fix: warn and move on instead of failing forever. */
+  const permanent = (e: unknown) => /\((400|403|404)\)/.test(e instanceof Error ? e.message : String(e));
   const outOfTime = () => steps > 0 && options.deadline !== undefined && Date.now() > options.deadline;
 
   // Resume instead of duplicating: reuse a live release with the sample's name and only add what is missing.
@@ -104,15 +112,16 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
     const releaseDate = new Date(now + sampleVersion.releaseDays * 86_400_000).toISOString().slice(0, 10);
     version = { ...(await jira.createVersion({ name: sampleVersion.name, projectId: Number(project.id), releaseDate })), name: sampleVersion.name };
     created = true;
-    steps++;
-    // A brand new release: anything in progress belonged to an older one.
+  }
+  if (created || progress.versionId !== version.id) {
+    // A different release (new, or another live one with the sample's name): earlier progress belonged elsewhere.
+    progress.versionId = version.id;
     progress.keys = {};
     progress.moved = [];
     progress.linked = [];
+    progress.unplaced = [];
   }
-  if (progress.versionId !== version.id) {
-    progress.versionId = version.id;
-  }
+  if (created) await step();
   const existing = created ? [] : await jira.issuesInVersion(version.id);
   const accountId = options.accountId ?? (await jira.myself()).accountId;
 
@@ -160,7 +169,8 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
         try {
           made = await jira.createIssue({ fields });
         } catch (e) {
-          const message = e instanceof Error ? e.message : String(e);
+          // The full Jira error body when the adapter kept it, so a long list of field errors is not cut off.
+          const message = e instanceof Error ? ((e as Error & { detail?: string }).detail ?? e.message) : String(e);
           // Some projects leave priority or assignee off the create screen, or have no
           // "Highest"; try again without the field, once each.
           if (attempt < 3 && withPriority && /"priority"/i.test(message)) {
@@ -181,25 +191,38 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
         }
       }
       created = true;
-      steps++;
       keys.set(s.ref, made.key);
       progress.keys[s.ref] = made.key;
       if (!withFixVersion) (progress.unplaced ??= []).push(s.ref);
+      await step();
     }
     const key = keys.get(s.ref)!;
     // Recorded before the call, so a failure here is retried on resume instead of leaving a stray issue.
     if (progress.unplaced?.includes(s.ref)) {
-      await jira.setFixVersion(key, version.id);
+      try {
+        await jira.setFixVersion(key, version.id);
+      } catch (e) {
+        if (!permanent(e)) throw e;
+        warnings.push(`Could not add ${key} to the release (Fix versions may be off this project's screens); add it by hand.`);
+      }
       progress.unplaced = progress.unplaced.filter((r) => r !== s.ref);
+      await step();
     }
     if (target && !progress.moved.includes(s.ref)) {
       if (outOfTime()) return result(false);
-      const { transitions } = await jira.transitions(key);
-      const t = transitions.find((x) => x.to.statusCategory.key === target);
-      if (t) await jira.transition(key, t.id);
-      else warnings.push(`No transition to ${target === 'done' ? 'Done' : 'In Progress'} for ${key}; move it by hand.`);
+      const label = target === 'done' ? 'Done' : 'In Progress';
+      try {
+        const { transitions } = await jira.transitions(key);
+        const t = transitions.find((x) => x.to.statusCategory.key === target);
+        if (t) await jira.transition(key, t.id);
+        else warnings.push(`No transition to ${label} for ${key}; move it by hand.`);
+      } catch (e) {
+        // For example a transition screen with a required field, or an issue someone deleted.
+        if (!permanent(e)) throw e;
+        warnings.push(`Could not move ${key} to ${label}; move it by hand.`);
+      }
       progress.moved.push(s.ref);
-      steps++;
+      await step();
     }
   }
 
@@ -231,7 +254,7 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
       if (!check.blockers.includes(blocker)) warnings.push(`Check that ${blocker} blocks ${blocked}.`);
     }
     progress.linked.push(s.ref);
-    steps++;
+    await step();
   }
 
   return result(true);

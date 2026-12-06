@@ -8,7 +8,7 @@ import type { JiraIssue } from '../src/core/map.ts';
 
 type Issue = { key: string; summary: string; version: string; status: string; blockers: string[]; assignee: unknown };
 
-function memoryJira(opts: { noAssignee?: boolean; archived?: boolean; noFixVersionOnCreate?: boolean } = {}) {
+function memoryJira(opts: { noAssignee?: boolean; archived?: boolean; noFixVersionOnCreate?: boolean; noFixVersionEdit?: boolean } = {}) {
   const versions: { id: string; name: string; archived?: boolean }[] = opts.archived ? [{ id: '1', name: SAMPLE_VERSION.name, archived: true }] : [];
   const issues: Issue[] = [];
   const calls: string[] = [];
@@ -35,6 +35,7 @@ function memoryJira(opts: { noAssignee?: boolean; archived?: boolean; noFixVersi
     },
     setFixVersion: async (key, id) => {
       calls.push('setFixVersion');
+      if (opts.noFixVersionEdit) throw new Error('Jira could not add an issue to the release (400): {"errors":{"fixVersions":"Field cannot be set"}}');
       find(key).version = id;
     },
     transitions: async () => (calls.push('transitions'), { transitions: [{ id: 'p', to: { statusCategory: { key: 'indeterminate' } } }, { id: 'd', to: { statusCategory: { key: 'done' } } }] }),
@@ -115,6 +116,34 @@ test('a create screen without Fix versions: issues are added to the release righ
   assert.equal(m.issues.length, 10);
   assert.ok(m.issues.every((i) => i.version === r.versionId));
   assert.equal(m.calls.filter((c) => c === 'setFixVersion').length, 10);
+});
+
+test('progress is saved after every step, so a run cut off mid-way loses nothing', async () => {
+  const m = memoryJira();
+  const saves: number[] = [];
+  const r = await seedSampleRelease(m.jira, 'T', options({ onStep: async (p: { keys: object }) => void saves.push(Object.keys(p.keys).length) }));
+  assert.equal(r.done, true);
+  assert.equal(saves.length, 1 + 10 + 9 + 1);
+  assert.equal(saves.at(-1), 10);
+});
+
+test('Fix versions off both screens: warns once per issue and still finishes', async () => {
+  const m = memoryJira({ noFixVersionOnCreate: true, noFixVersionEdit: true });
+  const r = await seedSampleRelease(m.jira, 'T', options());
+  assert.equal(r.done, true);
+  assert.equal(m.issues.length, 10);
+  assert.match(r.warnings.join(' '), /add it by hand/);
+  assert.deepEqual(r.progress.unplaced, []);
+});
+
+test('progress from another release is dropped, not trusted', async () => {
+  const m = memoryJira();
+  const stale = { versionId: '999', keys: { A: 'OLD-1' }, moved: ['A'], linked: ['F'], unplaced: ['B'] };
+  const r = await seedSampleRelease(m.jira, 'T', options({ progress: stale }));
+  assert.equal(r.done, true);
+  assert.equal(m.issues.length, 10);
+  assert.ok(!r.issueKeys.includes('OLD-1'));
+  assert.deepEqual(r.progress.unplaced, []);
 });
 
 test('an archived release with the sample name is reported, not duplicated', async () => {

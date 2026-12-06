@@ -8,7 +8,11 @@ type Res = { ok: boolean; status: number; text(): Promise<string> };
 
 async function body<T>(res: Res, what: string): Promise<T> {
   const text = await res.text();
-  if (!res.ok) throw new Error(`Jira could not ${what} (${res.status}): ${text.slice(0, 300)}`);
+  if (!res.ok) {
+    const error = new Error(`Jira could not ${what} (${res.status}): ${text.slice(0, 300)}`) as Error & { detail?: string };
+    error.detail = text;
+    throw error;
+  }
   return (text ? JSON.parse(text) : undefined) as T;
 }
 

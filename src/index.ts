@@ -69,12 +69,15 @@ resolver.define('createSampleRelease', async ({ context }) => {
       accountId: (context as any)?.accountId,
       progress,
       deadline: Date.now() + SEED_BUDGET_MS,
+      // Saved after every step, so a run cut off by the resolver time limit loses nothing.
+      onStep: (p) => kvs.set(key, { progress: p, done: false }),
     });
     await kvs.set(key, { progress: r.progress, done: r.done });
     const { progress: _omit, ...rest } = r;
     return rest;
   } catch (e) {
-    await kvs.set(key, { progress, done: false });
+    // Only remember an unfinished run if it actually changed something (not, say, a failed first read).
+    if (progress.versionId) await kvs.set(key, { progress, done: false });
     return { error: e instanceof Error ? e.message : String(e) };
   }
 });
