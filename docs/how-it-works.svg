@@ -8,7 +8,7 @@
 
   <!-- Column 1: Jira context -->
   <rect x="80" y="240" width="360" height="620" fill="#0C66E4"/>
-  <text x="110" y="295" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">JIRA CONTEXT</text>
+  <text x="110" y="295" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">CONTEXT</text>
   <g fill="#FFFFFF" font-size="27" font-weight="300">
     <text x="110" y="370">Fix versions and dates</text>
     <text x="110" y="430">Issues in the release</text>
@@ -17,14 +17,15 @@
     <text x="110" y="610">Assignee, last update</text>
     <text x="110" y="670">Acceptance criteria</text>
     <text x="110" y="730">Labels</text>
+    <text x="110" y="790">Linked PRs (Teamwork Graph)</text>
   </g>
-  <text x="110" y="820" fill="#CCE0FF" font-size="22">read as the signed in user</text>
+  <text x="110" y="840" fill="#CCE0FF" font-size="22">read as the signed in user</text>
 
   <!-- Column 2: Shipshape core -->
   <rect x="570" y="240" width="360" height="400" fill="#1F845A"/>
   <text x="600" y="295" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">SHIPSHAPE CORE</text>
   <g fill="#FFFFFF" font-size="27" font-weight="300">
-    <text x="600" y="370">8 explainable checks</text>
+    <text x="600" y="370">9 explainable checks</text>
     <text x="600" y="430">Score 0 to 100</text>
     <text x="600" y="490">Ship it, Almost, Hold</text>
     <text x="600" y="550">Release notes draft</text>
@@ -61,5 +62,5 @@
     <path d="M750 650 L750 662"/>
     <path d="M1240 680 L1240 685"/>
   </g>
-  <text x="80" y="940" fill="#9FB3C8" font-size="24" font-weight="300">Forge UI Kit, Rovo agent and actions, Jira and Confluence REST APIs, Forge key value storage</text>
+  <text x="80" y="940" fill="#9FB3C8" font-size="24" font-weight="300">Forge UI Kit, Rovo agent and actions, Jira and Confluence REST APIs, Teamwork Graph, Forge storage</text>
 </svg>
