@@ -1,0 +1,41 @@
+// Offline preview: runs the real scoring and notes code on the sample release
+// and prints what the Jira page and the Rovo agent will see. No Jira needed.
+import { scoreRelease } from '../src/core/readiness.ts';
+import { buildReleaseNotes } from '../src/core/notes.ts';
+import type { ReleaseIssue } from '../src/core/types.ts';
+import { SAMPLE_ISSUES, SAMPLE_VERSION } from './sample-release.ts';
+
+const now = new Date();
+const day = 24 * 60 * 60 * 1000;
+const keyOf = (ref: string) => `SHIP-${SAMPLE_ISSUES.findIndex((i) => i.ref === ref) + 1}`;
+
+const issues: ReleaseIssue[] = SAMPLE_ISSUES.map((s) => {
+  const blocker = s.blockedBy ? SAMPLE_ISSUES.find((i) => i.ref === s.blockedBy) : undefined;
+  return {
+    key: keyOf(s.ref),
+    summary: s.summary,
+    type: s.type,
+    status: s.state === 'done' ? 'Done' : s.state === 'progress' ? 'In Progress' : 'To Do',
+    statusCategory: s.state === 'done' ? 'done' : s.state === 'progress' ? 'indeterminate' : 'new',
+    priority: s.priority,
+    assignee: s.unassigned ? null : 'Sam Rivera',
+    updated: new Date(now.getTime() - (s.staleDays ?? 1) * day).toISOString(),
+    descriptionText: s.description,
+    labels: s.labels ?? [],
+    openBlockers: blocker && blocker.state !== 'done' ? [keyOf(blocker.ref)] : [],
+  };
+});
+
+const releaseDate = new Date(now.getTime() + SAMPLE_VERSION.releaseDays * day).toISOString().slice(0, 10);
+const version = { id: '10010', name: SAMPLE_VERSION.name, releaseDate, released: false };
+const report = scoreRelease(version, issues, { now });
+const notes = buildReleaseNotes(version, issues);
+
+const mark = { pass: 'PASS ', warn: 'WATCH', fail: 'FIX  ' } as const;
+console.log(`\n${report.version.name}: ${report.verdict.toUpperCase()} ${report.score}/100`);
+console.log(report.headline);
+console.log(`${report.totals.done}/${report.totals.issues} done, ${report.totals.inProgress} in progress, ${report.totals.todo} to do\n`);
+for (const c of report.checks) {
+  console.log(`[${mark[c.level]}] ${c.title}: ${c.detail}${c.issueKeys.length ? ` (${c.issueKeys.join(', ')})` : ''}`);
+}
+console.log(`\n${notes.markdown}`);

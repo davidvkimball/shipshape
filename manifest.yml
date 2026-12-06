@@ -22,7 +22,7 @@ modules:
   action:
     - key: check-release-readiness
       name: Check release readiness
-      function: check-readiness
+      function: fn-check-readiness
       actionVerb: GET
       description: Scores a Jira fix version from 0 to 100 and lists blocked work, open high priority issues, open bugs, missing acceptance criteria, unowned and stale issues, and schedule risk.
       inputs:
@@ -38,7 +38,7 @@ modules:
           description: The fix version name, for example 2.4. Leave empty to use the next unreleased version.
     - key: draft-release-notes
       name: Draft release notes
-      function: draft-release-notes
+      function: fn-draft-release-notes
       actionVerb: GET
       description: Builds a release notes draft from the done issues in a Jira fix version, grouped into New, Improved and Fixed.
       inputs:
@@ -55,9 +55,9 @@ modules:
   function:
     - key: resolver
       handler: index.handler
-    - key: check-readiness
+    - key: fn-check-readiness
       handler: index.checkReadiness
-    - key: draft-release-notes
+    - key: fn-draft-release-notes
       handler: index.draftReleaseNotes
 resources:
   - key: main

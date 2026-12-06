@@ -56,7 +56,7 @@ export function buildReleaseNotes(version: ReleaseVersion, issues: ReleaseIssue[
   const kept = sections.filter((s) => s.items.length > 0);
   const title = `What's new in ${version.name}`;
   const lines = [`# ${title}`];
-  if (version.releaseDate) lines.push('', `Released ${version.releaseDate}`);
+  if (version.releaseDate) lines.push('', `${version.released ? 'Released' : 'Planned for'} ${version.releaseDate}`);
   for (const s of kept) {
     lines.push('', `## ${s.title}`, '');
     for (const item of s.items) lines.push(`- ${item.text} (${item.key})`);

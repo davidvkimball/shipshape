@@ -137,11 +137,9 @@ function App() {
             <TabPanel>
               <Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}>
                 <Stack space="space.150">
-                  {[...report.checks]
-                    .sort((a, b) => b.penalty - a.penalty)
-                    .map((c) => (
-                      <CheckRow key={c.id} check={c} />
-                    ))}
+                  {report.checks.map((c) => (
+                    <CheckRow key={c.id} check={c} />
+                  ))}
                 </Stack>
               </Box>
             </TabPanel>

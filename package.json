@@ -6,9 +6,11 @@
   "description": "Shipshape: a Forge app and Rovo agent that tells your team whether a Jira release is ready to ship, and writes the release notes.",
   "license": "MIT",
   "scripts": {
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc -p tsconfig.check.json",
     "test": "node --test test/*.test.ts",
-    "lint": "forge lint"
+    "lint": "forge lint",
+    "demo": "node scripts/demo.ts",
+    "seed": "node scripts/seed-jira.ts"
   },
   "dependencies": {
     "@forge/api": "^8.5.1",

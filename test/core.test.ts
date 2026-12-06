@@ -142,3 +142,23 @@ test('pickVersion prefers names, then the next unreleased version', () => {
   assert.equal(pickVersion(versions, '2.4')!.id, '2');
   assert.equal(pickVersion(versions, 'nope'), undefined);
 });
+
+test('checks are ordered fail first and the headline names blockers', () => {
+  const r = scoreRelease(
+    version,
+    [
+      issue({ key: 'S-1', priority: 'Highest', statusCategory: 'indeterminate' }),
+      issue({ key: 'S-2', priority: 'High', statusCategory: 'indeterminate', openBlockers: ['S-1'] }),
+    ],
+    { now: NOW },
+  );
+  assert.equal(r.checks[0].id, 'blockers');
+  assert.match(r.headline, /^Hold the release\. 1 issue is still blocked/);
+  const levels = r.checks.map((c) => c.level);
+  assert.deepEqual(levels, [...levels].sort((a, b) => ['fail', 'warn', 'pass'].indexOf(a) - ['fail', 'warn', 'pass'].indexOf(b)));
+});
+
+test('notes say planned for unreleased versions', () => {
+  assert.match(buildReleaseNotes(version, []).markdown, /Planned for 2026-12-20/);
+  assert.match(buildReleaseNotes({ ...version, released: true }, []).markdown, /Released 2026-12-20/);
+});

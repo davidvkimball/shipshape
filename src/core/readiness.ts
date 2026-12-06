@@ -13,6 +13,10 @@ const MIN_DESCRIPTION = 40;
 const HIGH_PRIORITIES = new Set(['highest', 'blocker', 'critical', 'high']);
 const STORY_TYPES = new Set(['story', 'feature', 'new feature', 'improvement']);
 
+/** Most important first: this is the order checks are shown and the headline is picked. */
+const CHECK_ORDER = ['blockers', 'urgent-open', 'schedule', 'open-bugs', 'empty', 'unassigned', 'stale', 'acceptance', 'unfinished'];
+const LEVEL_RANK: Record<CheckLevel, number> = { fail: 2, warn: 1, pass: 0 };
+
 export interface ReadinessOptions {
   now?: Date;
 }
@@ -92,7 +96,7 @@ export function scoreRelease(
     check('unfinished', 'Unfinished work', open.map((i) => i.key), {
       perIssue: 2,
       cap: 15,
-      failAt: Math.max(3, Math.ceil(issues.length * 0.25)),
+      failAt: Math.max(4, Math.ceil(issues.length * 0.4)),
       pass: 'All work in the release is done.',
       problem: (n) => `${plural(n, 'issue is', 'issues are')} still in To Do or In Progress.`,
     }),
@@ -170,6 +174,7 @@ export function scoreRelease(
     });
   }
 
+  checks.sort((a, b) => LEVEL_RANK[b.level] - LEVEL_RANK[a.level] || CHECK_ORDER.indexOf(a.id) - CHECK_ORDER.indexOf(b.id));
   const score = Math.max(0, 100 - checks.reduce((sum, c) => sum + c.penalty, 0));
   const hasFail = checks.some((c) => c.level === 'fail');
   let verdict: Verdict = 'ship';
@@ -193,7 +198,8 @@ export function scoreRelease(
 }
 
 function headline(verdict: Verdict, checks: CheckResult[]): string {
-  const worst = [...checks].filter((c) => c.level !== 'pass').sort((a, b) => b.penalty - a.penalty)[0];
+  // Checks arrive sorted, most important problem first.
+  const worst = checks.find((c) => c.level !== 'pass');
   if (verdict === 'ship') return worst ? `Ready to ship. One small thing: ${worst.detail}` : 'Ready to ship. Every check passed.';
   if (verdict === 'almost') return `Almost there. Biggest risk: ${worst?.detail ?? 'a few loose ends.'}`;
   return `Hold the release. ${worst?.detail ?? ''}`.trim();
