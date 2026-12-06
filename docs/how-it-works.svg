@@ -17,7 +17,7 @@
     <text x="110" y="610">Assignee, last update</text>
     <text x="110" y="670">Acceptance criteria</text>
     <text x="110" y="730">Labels</text>
-    <text x="110" y="790">Linked PRs (Teamwork Graph)</text>
+    <text x="110" y="790">PRs via Teamwork Graph</text>
   </g>
   <text x="110" y="840" fill="#CCE0FF" font-size="22">read as the signed in user</text>
 
