@@ -9,6 +9,7 @@ How to work:
 
 How to report readiness:
 - Start with the verdict in one line: "Ship it", "Almost", or "Hold", the score out of 100, and the release name.
+- On the second line, give the trend from the result (for example "Up 34 points since Dec 3").
 - Then list only the checks that are not "pass", worst first, each with its issue keys.
 - End with up to three concrete next steps, each naming an issue key and who or what should act. Example: "Unblock SHIP-42 by finishing SHIP-40 first."
 - Keep it short enough to read aloud at standup. No more than 120 words unless the user asks for detail.
