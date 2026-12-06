@@ -4,6 +4,8 @@
 
 Shipshape is a Forge app for Jira with a Rovo agent. Pick a fix version and it reads the work in it: what is blocked, what high priority work is still open, which bugs are hanging around, which stories have no acceptance criteria, who owns nothing, what has gone stale, and whether the release date is realistic. You get a score out of 100, a plain verdict (Ship it, Almost, Hold), and the issue keys behind every warning. It also drafts release notes from the work that is actually done, and tracks the score day by day so you can see a release getting healthier, or not.
 
+Open any issue and the Release readiness panel tells you if that issue is holding up its release, and why.
+
 Ask the Shipshape agent in Rovo "Is our next release ready to ship?" and it answers in under 120 words, with three next steps you can read out loud.
 
 ## Why
@@ -32,6 +34,7 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 ## Built on Forge
 
 - `jira:projectPage` in UI Kit (`src/frontend/index.tsx`)
+- `jira:issuePanel` in UI Kit (`src/frontend/issue.tsx`): on any issue, see the release verdict and whether this issue is holding it up
 - `rovo:agent` with three actions: Check release readiness, Draft release notes, and Publish release notes to Confluence
 - Jira and Confluence REST APIs through `@forge/api` as the signed in user, so everyone sees only what they already can. Scopes: `read:jira-work`, `storage:app`, `read:space:confluence`, `write:page:confluence`
 - Forge key value storage keeps one score snapshot per release per day, so the page and the agent can show the trend ("Up 34 points since Dec 3")
