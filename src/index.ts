@@ -8,6 +8,7 @@ import { recordSnapshot } from './history-store';
 import { getPullRequestStatuses } from './teamwork-graph';
 import { createPage } from './confluence';
 import { canAdminister, getConfig, saveConfig } from './config-store';
+import { validateConfigInput } from './core/config';
 import { markdownToStorage, titleFrom, withoutTitle } from './core/storage-format';
 
 async function analyse(projectKey: string, versionQuery?: string, cloudId?: string) {
@@ -18,7 +19,7 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   const pullRequests = await getPullRequestStatuses(cloudId, issues);
   const report = scoreRelease(version, issues, { config, pullRequests });
   const history = await recordSnapshot(projectKey, report);
-  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history) };
+  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), skipLabels: config.skipLabels };
 }
 
 // ---- UI resolver (Jira project page) ----
@@ -56,8 +57,9 @@ resolver.define('issueRole', async ({ context }) => {
 resolver.define('publishNotes', async ({ payload, context }) => {
   const projectKey = (context as any)?.extension?.project?.key as string | undefined;
   if (!projectKey) return { published: false, error: 'Open Shipshape from a Jira project.' };
-  const { spaceKey, versionId } = payload as { spaceKey?: string; versionId?: string };
-  return publishReleaseNotes({ spaceKey, projectKey, version: versionId }, { cloudId: (context as any)?.cloudId });
+  // Publish exactly the draft on screen; fall back to rebuilding it for the release.
+  const { spaceKey, versionId, markdown } = payload as { spaceKey?: string; versionId?: string; markdown?: string };
+  return publishReleaseNotes({ spaceKey, projectKey, version: versionId, markdown }, { cloudId: (context as any)?.cloudId });
 });
 
 // Project settings page. The project always comes from the page context, never the payload.
@@ -76,6 +78,8 @@ resolver.define('saveSettings', async ({ payload, context }) => {
   const projectKey = settingsProject(context);
   if (!projectKey) return { error: 'Open Shipshape settings from a Jira project.' };
   if (!(await canAdminister(projectKey))) return { error: 'Only project admins can change Shipshape settings.' };
+  const problems = validateConfigInput((payload as { config?: unknown }).config);
+  if (problems.length) return { error: problems.join(' ') };
   return { projectKey, config: await saveConfig(projectKey, (payload as { config?: unknown }).config), saved: true };
 });
 

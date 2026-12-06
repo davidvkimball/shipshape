@@ -25,7 +25,9 @@ export async function canAdminister(projectKey: string): Promise<boolean> {
 }
 
 export async function saveConfig(projectKey: string, raw: unknown): Promise<ShipshapeConfig> {
-  const config = normalizeConfig(raw);
+  // Merge over what is saved, so a partial update keeps the other settings.
+  const current = await getConfig(projectKey);
+  const config = normalizeConfig({ ...current, ...((raw && typeof raw === 'object' ? raw : {}) as object) });
   await kvs.set(keyFor(projectKey), config);
   return config;
 }

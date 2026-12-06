@@ -116,7 +116,20 @@ test('settings: only admins save, and saved rules change the score', async () =>
   const r = await call('analyse');
   assert.equal(r.report.checks.find((c: any) => c.id === 'stale').level, 'pass');
   assert.equal(r.report.checks.find((c: any) => c.id === 'acceptance'), undefined);
-  await call('saveSettings', { config: {} });
+  // A partial save keeps the other settings.
+  const partial = await call('saveSettings', { config: { skipLabels: 'internal, chore' } });
+  assert.equal(partial.config.staleDays, 30);
+  assert.equal(partial.config.requireAcceptanceCriteria, false);
+  assert.deepEqual((await call('analyse')).skipLabels, ['internal', 'chore']);
+  // Bad input is refused with a reason, and nothing changes.
+  for (const staleDays of ['', 'abc', '0', '2.5', '9999']) {
+    const bad = await call('saveSettings', { config: { staleDays } });
+    assert.match(bad.error, /whole number of days/, `staleDays ${JSON.stringify(staleDays)}`);
+  }
+  const badLabel = await call('saveSettings', { config: { skipLabels: 'internal, two words' } });
+  assert.match(badLabel.error, /two words/);
+  assert.equal((await call('getSettings')).config.staleDays, 30);
+  await call('saveSettings', { config: { staleDays: 14, skipLabels: 'internal, chore, tech-debt, no-release-notes', requireAcceptanceCriteria: true } });
 });
 
 test('Rovo action uses the Jira context project and returns a compact result', async () => {
@@ -139,6 +152,13 @@ test('publish: agent markdown becomes an escaped Confluence page; bad space repo
   assert.match(createdPage!.body.value, /&lt;script&gt;/);
   const fromButton = await call('publishNotes', { spaceKey: 'ENG', versionId: '10010' });
   assert.equal(fromButton.published, true);
+  assert.match(createdPage!.body.value, /SHIP-4/);
+  // The button publishes the draft the user is looking at.
+  const onScreen = await call('publishNotes', { spaceKey: 'ENG', versionId: '10010', markdown: '# Notes for 2.4\n\n- Only this line' });
+  assert.equal(onScreen.published, true);
+  assert.equal(createdPage!.title, 'Notes for 2.4');
+  assert.match(createdPage!.body.value, /Only this line/);
+  assert.doesNotMatch(createdPage!.body.value, /SHIP-4/);
   const bad = await be.publishReleaseNotes({ spaceKey: 'NOPE', markdown: '# x' });
   assert.equal(bad.published, false);
   assert.match(bad.error, /No Confluence space/);

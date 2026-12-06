@@ -26,7 +26,9 @@ export async function getPullRequestStatuses(cloudId: string | undefined, issues
       const variables = Object.fromEntries(batch.map((issue, i) => [`i${i}`, issueAri(cloudId, issue.id!)]));
       const res = await user.requestTeamworkGraph(buildPullRequestQuery(batch.length), variables);
       if (!res.ok) return undefined;
-      const parsed = parsePullRequestResponse(await res.json(), batch.map((i) => i.key));
+      const body = (await res.json()) as { errors?: unknown };
+      if (body?.errors) console.warn('Teamwork Graph returned errors; the code merged check may be skipped', JSON.stringify(body.errors).slice(0, 2000));
+      const parsed = parsePullRequestResponse(body, batch.map((i) => i.key));
       if (!parsed) continue;
       anyUsable = true;
       for (const [k, v] of parsed) all.set(k, v);

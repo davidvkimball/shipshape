@@ -33,6 +33,7 @@ interface AnalyseResult {
   notes?: ReleaseNotes;
   history?: Snapshot[];
   trend?: Trend | null;
+  skipLabels?: string[];
   error?: string;
 }
 
@@ -89,7 +90,11 @@ function App() {
     setPublishing(true);
     setPublished(null);
     try {
-      const r = (await invoke('publishNotes', { spaceKey, versionId: versionId ?? result?.report?.version.id })) as {
+      const r = (await invoke('publishNotes', {
+        spaceKey,
+        versionId: result?.report?.version.id,
+        markdown: result?.notes?.markdown,
+      })) as {
         published?: boolean;
         title?: string;
         url?: string;
@@ -126,6 +131,7 @@ function App() {
   };
 
   useEffect(() => {
+    setPublished(null);
     load(versionId);
   }, [projectKey, versionId]);
 
@@ -185,7 +191,7 @@ function App() {
               <Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}>
                 <Stack space="space.150">
                   <Heading size="small">{result?.notes?.title}</Heading>
-                  <Text>Draft from done issues. Issues labelled internal, chore, tech-debt or no-release-notes are left out. Ask the Shipshape agent in Rovo to rewrite it for customers.</Text>
+                  <Text>{`Draft from done issues. Issues labelled ${(result?.skipLabels ?? ['internal', 'chore', 'tech-debt', 'no-release-notes']).join(', ') || '(none set)'} are left out. Ask the Shipshape agent in Rovo to rewrite it for customers.`}</Text>
                   <CodeBlock language="markdown" text={result?.notes?.markdown ?? ''} />
                   <Inline space="space.100" alignBlock="center">
                     <Box xcss={xcss({ width: '160px' })}>
@@ -193,10 +199,13 @@ function App() {
                         id="space-key"
                         placeholder="Space key"
                         value={spaceKey}
-                        onChange={(e) => setSpaceKey(String(e.target.value ?? ''))}
+                        onChange={(e) => {
+                          setSpaceKey(String(e.target.value ?? ''));
+                          setPublished(null);
+                        }}
                       />
                     </Box>
-                    <Button onClick={publish} isDisabled={publishing || !spaceKey.trim()}>
+                    <Button onClick={publish} isDisabled={publishing || loading || !spaceKey.trim()}>
                       {publishing ? 'Publishing' : 'Publish to Confluence'}
                     </Button>
                   </Inline>
