@@ -108,7 +108,7 @@ function App() {
       <Inline space="space.200" alignBlock="end" spread="space-between">
         <Box xcss={xcss({ width: '320px' })}>
           <Select
-            inputId="release"
+            id="release"
             options={options}
             value={options.find((o) => o.value === (versionId ?? report?.version.id))}
             onChange={(o: { value: string } | null) => o && setVersionId(o.value)}

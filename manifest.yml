@@ -107,5 +107,10 @@ permissions:
     - write:page:confluence
 app:
   runtime:
-    name: nodejs22.x
+    name: nodejs24.x
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
   id: ari:cloud:ecosystem::app/REPLACE-WITH-forge-register
