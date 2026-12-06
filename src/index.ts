@@ -15,6 +15,7 @@ import { kvs } from '@forge/kvs';
 import { emptyProgress, seedSampleRelease, type SeedProgress } from './core/seed';
 import { SAMPLE_ISSUES, SAMPLE_VERSION } from './core/sample-release';
 import { forgeSeedJira } from './seed-store';
+import { acquireLease } from './core/lease';
 
 async function analyse(projectKey: string, versionQuery?: string, cloudId?: string) {
   const versions = await getVersions(projectKey);
@@ -60,6 +61,9 @@ resolver.define('createSampleRelease', async ({ context }) => {
   // does what fits in a time budget and the page calls again until done. Progress lives in
   // storage, so a resume never creates an issue twice or skips moving one.
   const key = sampleKey(projectKey);
+  // One seeding run per project at a time.
+  const release = await acquireLease(kvs as any, `${key}:lease`);
+  if (!release) return { error: 'Another admin is creating the sample release right now. Wait a minute.' };
   const saved = (await kvs.get<{ progress: SeedProgress; done: boolean }>(key)) as { progress: SeedProgress; done: boolean } | undefined;
   const progress = saved?.progress ?? emptyProgress();
   try {
@@ -79,6 +83,8 @@ resolver.define('createSampleRelease', async ({ context }) => {
     // Only remember an unfinished run if it actually changed something (not, say, a failed first read).
     if (progress.versionId) await kvs.set(key, { progress, done: false });
     return { error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    await release().catch(() => undefined);
   }
 });
 

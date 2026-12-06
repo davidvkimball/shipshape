@@ -280,6 +280,13 @@ test('empty project: admins can create the sample release, then it scores like a
     assert.equal(fake.versions.length, 1);
     assert.equal(fake.created.length, 10);
     assert.equal(fake.links(), 2, 'no extra links on the second click');
+
+    // While another admin's run holds the lease, the button says so instead of seeding twice.
+    const kv = (globalThis as unknown as { __kvs: Map<string, unknown> }).__kvs;
+    kv.set('sample-release:EMPTY:lease', { token: 'someone-else', until: Date.now() + 60_000 });
+    const busy = await call('createSampleRelease', {}, emptyContext);
+    assert.match(busy.error, /Another admin/);
+    kv.delete('sample-release:EMPTY:lease');
   } finally {
     fake.restore();
   }
