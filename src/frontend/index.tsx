@@ -63,10 +63,12 @@ function CheckRow({ check }: { check: CheckResult }) {
           <Lozenge appearance={LEVEL[check.level].appearance} isBold>
             {LEVEL[check.level].label}
           </Lozenge>
-          <Strong>{check.title}</Strong>
+          <Text>
+            <Strong>{check.title}</Strong>
+          </Text>
         </Inline>
         <Text>{check.detail}</Text>
-        {check.issueKeys.length > 0 && <Text size="small">{check.issueKeys.slice(0, 12).join(', ')}{check.issueKeys.length > 12 ? ` and ${check.issueKeys.length - 12} more` : ''}</Text>}
+        {check.issueKeys.length > 0 && <Text size="small">{`${check.issueKeys.slice(0, 12).join(', ')}${check.issueKeys.length > 12 ? ` and ${check.issueKeys.length - 12} more` : ''}`}</Text>}
       </Stack>
     </Box>
   );
@@ -129,9 +131,7 @@ function App() {
             {result?.trend && <Text>{result.trend.summary}</Text>}
           </SectionMessage>
           <Stack space="space.100">
-            <Text>
-              {report.totals.done} of {report.totals.issues} issues done, {report.totals.inProgress} in progress, {report.totals.todo} to do
-            </Text>
+            <Text>{`${report.totals.done} of ${report.totals.issues} issues done, ${report.totals.inProgress} in progress, ${report.totals.todo} to do`}</Text>
             <ProgressBar ariaLabel="Share of release done" value={report.totals.issues ? report.totals.done / report.totals.issues : 0} />
           </Stack>
           <Tabs id="shipshape-tabs">

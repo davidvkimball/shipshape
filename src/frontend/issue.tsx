@@ -42,7 +42,9 @@ function IssuePanel() {
         <Lozenge appearance={VERDICT[result.verdict].appearance} isBold>
           {VERDICT[result.verdict].label}
         </Lozenge>
-        <Strong>{`${result.release}: ${result.score}/100`}</Strong>
+        <Text>
+          <Strong>{`${result.release}: ${result.score}/100`}</Strong>
+        </Text>
       </Inline>
       <SectionMessage appearance={holding ? 'warning' : 'success'}>
         <Text>{result.role.summary}</Text>
