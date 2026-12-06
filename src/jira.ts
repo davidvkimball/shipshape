@@ -1,0 +1,40 @@
+import api, { route } from '@forge/api';
+import { mapIssue, mapVersion, type JiraIssue, type JiraVersion } from './core/map';
+import type { ReleaseIssue, ReleaseVersion } from './core/types';
+
+const FIELDS = ['summary', 'issuetype', 'status', 'priority', 'assignee', 'updated', 'description', 'labels', 'issuelinks'];
+const MAX_ISSUES = 500;
+
+async function json<T>(res: { ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }): Promise<T> {
+  if (!res.ok) throw new Error(`Jira request failed (${res.status}): ${await res.text()}`);
+  return (await res.json()) as T;
+}
+
+export async function getVersions(projectKey: string): Promise<ReleaseVersion[]> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}/versions`, {
+    headers: { Accept: 'application/json' },
+  });
+  const versions = await json<JiraVersion[]>(res);
+  return versions.filter((v) => !v.archived).map(mapVersion);
+}
+
+export async function getReleaseIssues(versionId: string): Promise<ReleaseIssue[]> {
+  const issues: ReleaseIssue[] = [];
+  let nextPageToken: string | undefined;
+  do {
+    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        jql: `fixVersion = ${Number(versionId)} ORDER BY priority DESC, key ASC`,
+        fields: FIELDS,
+        maxResults: 100,
+        nextPageToken,
+      }),
+    });
+    const page = await json<{ issues: JiraIssue[]; nextPageToken?: string }>(res);
+    issues.push(...page.issues.map(mapIssue));
+    nextPageToken = page.nextPageToken;
+  } while (nextPageToken && issues.length < MAX_ISSUES);
+  return issues;
+}

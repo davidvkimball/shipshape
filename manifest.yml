@@ -1,0 +1,73 @@
+modules:
+  jira:projectPage:
+    - key: shipshape-project-page
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Shipshape
+  rovo:agent:
+    - key: shipshape-agent
+      name: Shipshape
+      description: Tells you if a Jira release is ready to ship, what is in the way, and drafts customer friendly release notes.
+      prompt: resource:agent-prompt;prompt.txt
+      conversationStarters:
+        - Is our next release ready to ship?
+        - What is blocking the release?
+        - Write release notes for the next release
+        - Give me a go or no-go summary for standup
+      actions:
+        - check-release-readiness
+        - draft-release-notes
+  action:
+    - key: check-release-readiness
+      name: Check release readiness
+      function: check-readiness
+      actionVerb: GET
+      description: Scores a Jira fix version from 0 to 100 and lists blocked work, open high priority issues, open bugs, missing acceptance criteria, unowned and stale issues, and schedule risk.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at.
+        version:
+          title: Release
+          type: string
+          required: false
+          description: The fix version name, for example 2.4. Leave empty to use the next unreleased version.
+    - key: draft-release-notes
+      name: Draft release notes
+      function: draft-release-notes
+      actionVerb: GET
+      description: Builds a release notes draft from the done issues in a Jira fix version, grouped into New, Improved and Fixed.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at.
+        version:
+          title: Release
+          type: string
+          required: false
+          description: The fix version name. Leave empty to use the next unreleased version.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: check-readiness
+      handler: index.checkReadiness
+    - key: draft-release-notes
+      handler: index.draftReleaseNotes
+resources:
+  - key: main
+    path: src/frontend/index.tsx
+  - key: agent-prompt
+    path: src/agent
+permissions:
+  scopes:
+    - read:jira-work
+app:
+  runtime:
+    name: nodejs22.x
+  id: ari:cloud:ecosystem::app/REPLACE-WITH-forge-register

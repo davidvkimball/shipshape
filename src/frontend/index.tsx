@@ -1,0 +1,168 @@
+import React, { useEffect, useState } from 'react';
+import ForgeReconciler, {
+  Box,
+  Button,
+  CodeBlock,
+  Heading,
+  Inline,
+  Lozenge,
+  ProgressBar,
+  SectionMessage,
+  Select,
+  Spinner,
+  Stack,
+  Strong,
+  Tab,
+  TabList,
+  TabPanel,
+  Tabs,
+  Text,
+  useProductContext,
+  xcss,
+} from '@forge/react';
+import { invoke } from '@forge/bridge';
+import type { CheckResult, ReadinessReport, ReleaseVersion, Verdict } from '../core/types';
+import type { ReleaseNotes } from '../core/notes';
+
+interface AnalyseResult {
+  versions?: ReleaseVersion[];
+  report?: ReadinessReport;
+  notes?: ReleaseNotes;
+  error?: string;
+}
+
+const VERDICT: Record<Verdict, { label: string; appearance: 'success' | 'moved' | 'removed'; message: 'success' | 'warning' | 'error' }> = {
+  ship: { label: 'Ship it', appearance: 'success', message: 'success' },
+  almost: { label: 'Almost', appearance: 'moved', message: 'warning' },
+  hold: { label: 'Hold', appearance: 'removed', message: 'error' },
+};
+
+const LEVEL: Record<CheckResult['level'], { label: string; appearance: 'success' | 'moved' | 'removed' }> = {
+  pass: { label: 'Pass', appearance: 'success' },
+  warn: { label: 'Watch', appearance: 'moved' },
+  fail: { label: 'Fix', appearance: 'removed' },
+};
+
+const card = xcss({
+  padding: 'space.200',
+  borderColor: 'color.border',
+  borderWidth: 'border.width',
+  borderStyle: 'solid',
+  borderRadius: 'border.radius',
+});
+
+function CheckRow({ check }: { check: CheckResult }) {
+  return (
+    <Box xcss={card}>
+      <Stack space="space.050">
+        <Inline space="space.100" alignBlock="center">
+          <Lozenge appearance={LEVEL[check.level].appearance} isBold>
+            {LEVEL[check.level].label}
+          </Lozenge>
+          <Strong>{check.title}</Strong>
+        </Inline>
+        <Text>{check.detail}</Text>
+        {check.issueKeys.length > 0 && <Text size="small">{check.issueKeys.slice(0, 12).join(', ')}{check.issueKeys.length > 12 ? ` and ${check.issueKeys.length - 12} more` : ''}</Text>}
+      </Stack>
+    </Box>
+  );
+}
+
+function App() {
+  const context = useProductContext();
+  const projectKey = (context?.extension as { project?: { key?: string } } | undefined)?.project?.key;
+  const [versionId, setVersionId] = useState<string | undefined>();
+  const [result, setResult] = useState<AnalyseResult | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const load = async (id?: string) => {
+    if (!projectKey) return;
+    setLoading(true);
+    try {
+      setResult((await invoke('analyse', { projectKey, versionId: id })) as AnalyseResult);
+    } catch (e) {
+      setResult({ error: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    load(versionId);
+  }, [projectKey, versionId]);
+
+  if (!projectKey || (loading && !result)) return <Spinner label="Reading your release" />;
+
+  const report = result?.report;
+  const options = (result?.versions ?? []).map((v) => ({
+    label: `${v.name}${v.released ? ' (released)' : ''}${v.releaseDate ? `, ${v.releaseDate}` : ''}`,
+    value: v.id,
+  }));
+
+  return (
+    <Stack space="space.300">
+      <Inline space="space.200" alignBlock="end" spread="space-between">
+        <Box xcss={xcss({ width: '320px' })}>
+          <Select
+            inputId="release"
+            options={options}
+            value={options.find((o) => o.value === (versionId ?? report?.version.id))}
+            onChange={(o: { value: string } | null) => o && setVersionId(o.value)}
+            placeholder="Pick a release"
+          />
+        </Box>
+        <Button onClick={() => load(versionId)} isDisabled={loading}>
+          {loading ? 'Checking' : 'Check again'}
+        </Button>
+      </Inline>
+
+      {result?.error && <SectionMessage appearance="warning" title="Nothing to check yet"><Text>{result.error}</Text></SectionMessage>}
+
+      {report && (
+        <>
+          <SectionMessage appearance={VERDICT[report.verdict].message} title={`${report.version.name}: ${VERDICT[report.verdict].label}, ${report.score}/100`}>
+            <Text>{report.headline}</Text>
+          </SectionMessage>
+          <Stack space="space.100">
+            <Text>
+              {report.totals.done} of {report.totals.issues} issues done, {report.totals.inProgress} in progress, {report.totals.todo} to do
+            </Text>
+            <ProgressBar ariaLabel="Share of release done" value={report.totals.issues ? report.totals.done / report.totals.issues : 0} />
+          </Stack>
+          <Tabs id="shipshape-tabs">
+            <TabList>
+              <Tab>Checks</Tab>
+              <Tab>Release notes</Tab>
+            </TabList>
+            <TabPanel>
+              <Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}>
+                <Stack space="space.150">
+                  {[...report.checks]
+                    .sort((a, b) => b.penalty - a.penalty)
+                    .map((c) => (
+                      <CheckRow key={c.id} check={c} />
+                    ))}
+                </Stack>
+              </Box>
+            </TabPanel>
+            <TabPanel>
+              <Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}>
+                <Stack space="space.150">
+                  <Heading size="small">{result?.notes?.title}</Heading>
+                  <Text>Draft from done issues. Issues labelled internal, chore, tech-debt or no-release-notes are left out. Ask the Shipshape agent in Rovo to rewrite it for customers.</Text>
+                  <CodeBlock language="markdown" text={result?.notes?.markdown ?? ''} />
+                </Stack>
+              </Box>
+            </TabPanel>
+          </Tabs>
+        </>
+      )}
+    </Stack>
+  );
+}
+
+ForgeReconciler.render(
+  <React.StrictMode>
+    <App />
+  </React.StrictMode>,
+);

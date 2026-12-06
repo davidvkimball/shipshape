@@ -1,0 +1,25 @@
+{
+  "name": "shipshape",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shipshape: a Forge app and Rovo agent that tells your team whether a Jira release is ready to ship, and writes the release notes.",
+  "license": "MIT",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --test test/*.test.ts",
+    "lint": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/bridge": "^7.4.0",
+    "@forge/react": "^12.6.0",
+    "@forge/resolver": "^2.0.2",
+    "react": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^18.3.0",
+    "typescript": "^5.9.0"
+  }
+}

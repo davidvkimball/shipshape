@@ -1,0 +1,144 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { scoreRelease, hasAcceptanceCriteria } from '../src/core/readiness.ts';
+import { buildReleaseNotes, cleanSummary } from '../src/core/notes.ts';
+import { adfToText, mapIssue, pickVersion } from '../src/core/map.ts';
+import type { ReleaseIssue, ReleaseVersion } from '../src/core/types.ts';
+
+const NOW = new Date('2026-12-10T12:00:00Z');
+const version: ReleaseVersion = { id: '10001', name: '2.4', releaseDate: '2026-12-20', released: false };
+
+function issue(over: Partial<ReleaseIssue> & { key: string }): ReleaseIssue {
+  return {
+    summary: 'Something',
+    type: 'Task',
+    status: 'Done',
+    statusCategory: 'done',
+    priority: 'Medium',
+    assignee: 'Ana',
+    updated: '2026-12-09T10:00:00Z',
+    descriptionText: 'Acceptance criteria: the thing works on every browser we support.',
+    labels: [],
+    openBlockers: [],
+    ...over,
+  };
+}
+
+test('a fully done release ships with a perfect score', () => {
+  const r = scoreRelease(version, [issue({ key: 'S-1' }), issue({ key: 'S-2', type: 'Story' })], { now: NOW });
+  assert.equal(r.score, 100);
+  assert.equal(r.verdict, 'ship');
+  assert.ok(r.checks.every((c) => c.level === 'pass'));
+  assert.match(r.headline, /Every check passed/);
+});
+
+test('blocked work forces a hold', () => {
+  const r = scoreRelease(
+    version,
+    [issue({ key: 'S-1' }), issue({ key: 'S-2', statusCategory: 'indeterminate', status: 'In Progress', openBlockers: ['S-9'] })],
+    { now: NOW },
+  );
+  assert.equal(r.verdict, 'hold');
+  const blockers = r.checks.find((c) => c.id === 'blockers')!;
+  assert.equal(blockers.level, 'fail');
+  assert.deepEqual(blockers.issueKeys, ['S-2']);
+});
+
+test('stale, unowned and open bugs lower the score', () => {
+  const r = scoreRelease(
+    version,
+    [
+      issue({ key: 'S-1' }),
+      issue({ key: 'S-2', type: 'Bug', statusCategory: 'new', assignee: null, updated: '2026-11-01T00:00:00Z' }),
+    ],
+    { now: NOW },
+  );
+  const ids = r.checks.filter((c) => c.level !== 'pass').map((c) => c.id).sort();
+  assert.deepEqual(ids, ['open-bugs', 'stale', 'unassigned', 'unfinished']);
+  assert.ok(r.score < 100 && r.score >= 60);
+  assert.equal(r.totals.todo, 1);
+});
+
+test('past release date with open work fails the schedule check', () => {
+  const late = { ...version, releaseDate: '2026-12-01' };
+  const r = scoreRelease(late, [issue({ key: 'S-1', statusCategory: 'indeterminate' })], { now: NOW });
+  assert.equal(r.checks.find((c) => c.id === 'schedule')!.level, 'fail');
+});
+
+test('empty release is flagged', () => {
+  const r = scoreRelease(version, [], { now: NOW });
+  assert.equal(r.checks.find((c) => c.id === 'empty')!.level, 'warn');
+  assert.equal(r.score, 80);
+});
+
+test('acceptance criteria detection', () => {
+  assert.equal(hasAcceptanceCriteria(''), false);
+  assert.equal(hasAcceptanceCriteria('do it'), false);
+  assert.equal(hasAcceptanceCriteria('AC: works'), true);
+  assert.equal(hasAcceptanceCriteria('Given a user, when they log in, then they see the dashboard'), true);
+});
+
+test('stories without acceptance criteria are listed', () => {
+  const r = scoreRelease(version, [issue({ key: 'S-1', type: 'Story', descriptionText: 'tbd' })], { now: NOW });
+  assert.deepEqual(r.checks.find((c) => c.id === 'acceptance')!.issueKeys, ['S-1']);
+});
+
+test('cleanSummary strips tags and fix verbs', () => {
+  assert.equal(cleanSummary('[FE] Fix: login crash on Safari.', true), 'Fixed: login crash on Safari');
+  assert.equal(cleanSummary('API: add CSV export to reports', false), 'Add CSV export to reports');
+  assert.equal(cleanSummary('(ui) dark mode toggle', false), 'Dark mode toggle');
+});
+
+test('release notes group done issues and skip internal work', () => {
+  const notes = buildReleaseNotes(version, [
+    issue({ key: 'S-1', type: 'Story', summary: 'Export invoices as PDF' }),
+    issue({ key: 'S-2', type: 'Bug', summary: 'Fix totals rounding' }),
+    issue({ key: 'S-3', type: 'Task', summary: 'Faster search' }),
+    issue({ key: 'S-4', type: 'Task', summary: 'Bump deps', labels: ['chore'] }),
+    issue({ key: 'S-5', type: 'Story', summary: 'Not done yet', statusCategory: 'indeterminate' }),
+  ]);
+  assert.deepEqual(notes.sections.map((s) => s.title), ['New', 'Improved', 'Fixed']);
+  assert.deepEqual(notes.skipped, ['S-4']);
+  assert.match(notes.markdown, /- Export invoices as PDF \(S-1\)/);
+  assert.match(notes.markdown, /- Fixed: totals rounding \(S-2\)/);
+  assert.doesNotMatch(notes.markdown, /S-5/);
+});
+
+test('adfToText flattens Atlassian Document Format', () => {
+  const adf = {
+    type: 'doc',
+    content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Acceptance criteria' }] },
+      { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'works' }] }] }] },
+    ],
+  };
+  assert.equal(adfToText(adf), 'Acceptance criteria\nworks\n\n');
+});
+
+test('mapIssue finds open blockers from issue links', () => {
+  const mapped = mapIssue({
+    key: 'S-2',
+    fields: {
+      summary: 'Checkout',
+      status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } },
+      issuelinks: [
+        { type: { inward: 'is blocked by', outward: 'blocks' }, inwardIssue: { key: 'S-9', fields: { status: { statusCategory: { key: 'new' } } } } },
+        { type: { inward: 'is blocked by', outward: 'blocks' }, inwardIssue: { key: 'S-8', fields: { status: { statusCategory: { key: 'done' } } } } },
+        { type: { inward: 'is blocked by', outward: 'blocks' }, outwardIssue: { key: 'S-7' } },
+      ],
+    },
+  });
+  assert.deepEqual(mapped.openBlockers, ['S-9']);
+  assert.equal(mapped.statusCategory, 'indeterminate');
+});
+
+test('pickVersion prefers names, then the next unreleased version', () => {
+  const versions: ReleaseVersion[] = [
+    { id: '1', name: '2.2', releaseDate: '2026-10-01', released: true },
+    { id: '2', name: '2.4', releaseDate: '2026-12-20', released: false },
+    { id: '3', name: '2.3', releaseDate: '2026-12-12', released: false },
+  ];
+  assert.equal(pickVersion(versions)!.name, '2.3');
+  assert.equal(pickVersion(versions, '2.4')!.id, '2');
+  assert.equal(pickVersion(versions, 'nope'), undefined);
+});
