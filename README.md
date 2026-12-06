@@ -60,7 +60,7 @@ forge deploy
 forge install    # pick Jira and your site
 ```
 
-Try it on an empty project: open Apps > Shipshape, and if the project has no releases, a project admin can click **Create a sample release**. It creates the release "2.4 Spring Menu" with 10 realistic issues (one blocker, a story with no acceptance criteria, an unowned task), as the signed in user, and never deletes anything. Clicking it again does not make a second copy.
+Try it on an empty project: open Apps > Shipshape, and if the project has no releases, a project admin can click **Create a sample release**. It creates the release "2.4 Spring Menu" with 10 realistic issues (one blocker, a story with no acceptance criteria, an unowned task), as the signed in user, and never deletes anything. Clicking it again does not make a second copy. Seeding runs in short steps that fit Forge's resolver time limit, with progress kept in Forge storage, so if Jira is slow or a step fails, the card turns into **Finish the sample release** and picks up where it stopped.
 
 Or seed from the command line with an API token (same code, `src/core/seed.ts`):
 
