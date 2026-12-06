@@ -2,7 +2,7 @@
 
 **Know if your release is ready before standup does.**
 
-Shipshape is a Forge app for Jira with a Rovo agent. Pick a fix version and it reads the work in it: what is blocked, what high priority work is still open, which bugs are hanging around, which stories have no acceptance criteria, who owns nothing, what has gone stale, and whether the release date is realistic. You get a score out of 100, a plain verdict (Ship it, Almost, Hold), and the issue keys behind every warning. It also drafts release notes from the work that is actually done.
+Shipshape is a Forge app for Jira with a Rovo agent. Pick a fix version and it reads the work in it: what is blocked, what high priority work is still open, which bugs are hanging around, which stories have no acceptance criteria, who owns nothing, what has gone stale, and whether the release date is realistic. You get a score out of 100, a plain verdict (Ship it, Almost, Hold), and the issue keys behind every warning. It also drafts release notes from the work that is actually done, and tracks the score day by day so you can see a release getting healthier, or not.
 
 Ask the Shipshape agent in Rovo "Is our next release ready to ship?" and it answers in under 120 words, with three next steps you can read out loud.
 
@@ -33,8 +33,9 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 
 - `jira:projectPage` in UI Kit (`src/frontend/index.tsx`)
 - `rovo:agent` with two actions: Check release readiness and Draft release notes
-- Jira REST API through `@forge/api` as the signed in user, scope `read:jira-work` only
-- No external egress, no outside servers, no stored data: it runs entirely on Atlassian
+- Jira REST API through `@forge/api` as the signed in user, scopes `read:jira-work` and `storage:app`
+- Forge key value storage keeps one score snapshot per release per day, so the page and the agent can show the trend ("Up 34 points since Dec 3")
+- No external egress and no outside servers: it runs entirely on Atlassian
 
 ## Develop
 

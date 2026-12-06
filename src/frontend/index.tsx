@@ -5,6 +5,7 @@ import ForgeReconciler, {
   CodeBlock,
   Heading,
   Inline,
+  LineChart,
   Lozenge,
   ProgressBar,
   SectionMessage,
@@ -23,11 +24,14 @@ import ForgeReconciler, {
 import { invoke } from '@forge/bridge';
 import type { CheckResult, ReadinessReport, ReleaseVersion, Verdict } from '../core/types';
 import type { ReleaseNotes } from '../core/notes';
+import type { Snapshot, Trend } from '../core/history';
 
 interface AnalyseResult {
   versions?: ReleaseVersion[];
   report?: ReadinessReport;
   notes?: ReleaseNotes;
+  history?: Snapshot[];
+  trend?: Trend | null;
   error?: string;
 }
 
@@ -122,6 +126,7 @@ function App() {
         <>
           <SectionMessage appearance={VERDICT[report.verdict].message} title={`${report.version.name}: ${VERDICT[report.verdict].label}, ${report.score}/100`}>
             <Text>{report.headline}</Text>
+            {result?.trend && <Text>{result.trend.summary}</Text>}
           </SectionMessage>
           <Stack space="space.100">
             <Text>
@@ -133,6 +138,7 @@ function App() {
             <TabList>
               <Tab>Checks</Tab>
               <Tab>Release notes</Tab>
+              <Tab>History</Tab>
             </TabList>
             <TabPanel>
               <Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}>
@@ -150,6 +156,22 @@ function App() {
                   <Text>Draft from done issues. Issues labelled internal, chore, tech-debt or no-release-notes are left out. Ask the Shipshape agent in Rovo to rewrite it for customers.</Text>
                   <CodeBlock language="markdown" text={result?.notes?.markdown ?? ''} />
                 </Stack>
+              </Box>
+            </TabPanel>
+            <TabPanel>
+              <Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}>
+                {(result?.history?.length ?? 0) < 2 ? (
+                  <Text>Shipshape saves one snapshot per day each time this release is checked. Come back tomorrow to see the trend.</Text>
+                ) : (
+                  <LineChart
+                    title="Readiness score"
+                    subtitle={result?.trend?.summary}
+                    data={(result?.history ?? []).map((h) => ({ date: h.date, score: h.score, series: 'Score' }))}
+                    xAccessor="date"
+                    yAccessor="score"
+                    colorAccessor="series"
+                  />
+                )}
               </Box>
             </TabPanel>
           </Tabs>

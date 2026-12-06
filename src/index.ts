@@ -2,14 +2,18 @@ import Resolver from '@forge/resolver';
 import { buildReleaseNotes } from './core/notes';
 import { pickVersion } from './core/map';
 import { scoreRelease } from './core/readiness';
+import { trendOf } from './core/history';
 import { getReleaseIssues, getVersions } from './jira';
+import { recordSnapshot } from './history-store';
 
 async function analyse(projectKey: string, versionQuery?: string) {
   const versions = await getVersions(projectKey);
   const version = pickVersion(versions, versionQuery);
   if (!version) return { versions, error: `No release found in ${projectKey}${versionQuery ? ` matching "${versionQuery}"` : ''}.` };
   const issues = await getReleaseIssues(version.id);
-  return { versions, report: scoreRelease(version, issues), notes: buildReleaseNotes(version, issues) };
+  const report = scoreRelease(version, issues);
+  const history = await recordSnapshot(projectKey, report);
+  return { versions, report, notes: buildReleaseNotes(version, issues), history, trend: trendOf(history) };
 }
 
 // ---- UI resolver (Jira project page) ----
@@ -17,7 +21,8 @@ async function analyse(projectKey: string, versionQuery?: string) {
 const resolver = new Resolver();
 
 resolver.define('analyse', async ({ payload, context }) => {
-  const projectKey = (payload as { projectKey?: string }).projectKey ?? (context as any)?.extension?.project?.key;
+  // Prefer the project the page is open in; the payload is only a fallback.
+  const projectKey = (context as any)?.extension?.project?.key ?? (payload as { projectKey?: string }).projectKey;
   if (!projectKey) return { error: 'Open Shipshape from a Jira project.' };
   return analyse(projectKey, (payload as { versionId?: string }).versionId);
 });
@@ -48,6 +53,7 @@ export async function checkReadiness(payload: ActionPayload) {
     score: report.score,
     verdict: report.verdict,
     headline: report.headline,
+    trend: result.trend?.summary ?? 'First check for this release, no trend yet.',
     totals: report.totals,
     checks: report.checks.map(({ title, level, detail, issueKeys }) => ({ title, level, detail, issueKeys })),
   };
