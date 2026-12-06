@@ -18,6 +18,7 @@ import ForgeReconciler, {
   TabPanel,
   Tabs,
   Text,
+  Textfield,
   useProductContext,
   xcss,
 } from '@forge/react';
@@ -80,6 +81,32 @@ function App() {
   const [versionId, setVersionId] = useState<string | undefined>();
   const [result, setResult] = useState<AnalyseResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [spaceKey, setSpaceKey] = useState('');
+  const [publishing, setPublishing] = useState(false);
+  const [published, setPublished] = useState<{ ok: boolean; text: string } | null>(null);
+
+  const publish = async () => {
+    setPublishing(true);
+    setPublished(null);
+    try {
+      const r = (await invoke('publishNotes', { spaceKey, versionId: versionId ?? result?.report?.version.id })) as {
+        published?: boolean;
+        title?: string;
+        url?: string;
+        error?: string;
+      };
+      setPublished(
+        r.published
+          ? { ok: true, text: `Published "${r.title}"${r.url ? ` at ${r.url}` : ''}.` }
+          : { ok: false, text: r.error ?? 'Could not publish.' },
+      );
+    } catch (e) {
+      setPublished({ ok: false, text: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setPublishing(false);
+    }
+  };
+
   // Only the newest request may update the page, so a slow earlier answer
   // never overwrites the release the user just picked.
   const latest = useRef(0);
@@ -160,6 +187,24 @@ function App() {
                   <Heading size="small">{result?.notes?.title}</Heading>
                   <Text>Draft from done issues. Issues labelled internal, chore, tech-debt or no-release-notes are left out. Ask the Shipshape agent in Rovo to rewrite it for customers.</Text>
                   <CodeBlock language="markdown" text={result?.notes?.markdown ?? ''} />
+                  <Inline space="space.100" alignBlock="center">
+                    <Box xcss={xcss({ width: '160px' })}>
+                      <Textfield
+                        id="space-key"
+                        placeholder="Space key"
+                        value={spaceKey}
+                        onChange={(e) => setSpaceKey(String(e.target.value ?? ''))}
+                      />
+                    </Box>
+                    <Button onClick={publish} isDisabled={publishing || !spaceKey.trim()}>
+                      {publishing ? 'Publishing' : 'Publish to Confluence'}
+                    </Button>
+                  </Inline>
+                  {published && (
+                    <SectionMessage appearance={published.ok ? 'success' : 'error'}>
+                      <Text>{published.text}</Text>
+                    </SectionMessage>
+                  )}
                 </Stack>
               </Box>
             </TabPanel>

@@ -52,6 +52,14 @@ resolver.define('issueRole', async ({ context }) => {
   };
 });
 
+// Project page: publish the release notes draft to a Confluence space.
+resolver.define('publishNotes', async ({ payload, context }) => {
+  const projectKey = (context as any)?.extension?.project?.key as string | undefined;
+  if (!projectKey) return { published: false, error: 'Open Shipshape from a Jira project.' };
+  const { spaceKey, versionId } = payload as { spaceKey?: string; versionId?: string };
+  return publishReleaseNotes({ spaceKey, projectKey, version: versionId }, { cloudId: (context as any)?.cloudId });
+});
+
 // Project settings page. The project always comes from the page context, never the payload.
 function settingsProject(context: unknown): string | undefined {
   return (context as any)?.extension?.project?.key;
