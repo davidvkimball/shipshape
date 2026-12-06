@@ -44,6 +44,8 @@ export interface SeedProgress {
   moved: string[];
   /** Refs whose blocker link is in place. */
   linked: string[];
+  /** Refs created without Fix versions and not yet added to the release. */
+  unplaced?: string[];
 }
 
 export function emptyProgress(): SeedProgress {
@@ -181,10 +183,15 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
       created = true;
       steps++;
       keys.set(s.ref, made.key);
-      if (!withFixVersion) await jira.setFixVersion(made.key, version.id);
       progress.keys[s.ref] = made.key;
+      if (!withFixVersion) (progress.unplaced ??= []).push(s.ref);
     }
     const key = keys.get(s.ref)!;
+    // Recorded before the call, so a failure here is retried on resume instead of leaving a stray issue.
+    if (progress.unplaced?.includes(s.ref)) {
+      await jira.setFixVersion(key, version.id);
+      progress.unplaced = progress.unplaced.filter((r) => r !== s.ref);
+    }
     if (target && !progress.moved.includes(s.ref)) {
       if (outOfTime()) return result(false);
       const { transitions } = await jira.transitions(key);
