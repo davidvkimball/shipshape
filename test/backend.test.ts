@@ -288,11 +288,18 @@ test('empty project: admins can create the sample release, then it scores like a
 test('sample release: a run that failed halfway resumes without duplicates', async () => {
   const fake = emptyProject({ failIssueNumber: 4 });
   try {
-    const first = await call('createSampleRelease', {}, emptyContext);
+    const ctx = { ...emptyContext, accountId: 'ctx-7' };
+    const first = await call('createSampleRelease', {}, ctx);
     assert.match(first.error, /could not create an issue \(500\)/);
     assert.equal(fake.created.length, 3);
-    const second = await call('createSampleRelease', {}, emptyContext);
+    // The release now exists, so the project is no longer empty: the page offers to finish instead.
+    assert.equal((await call('sampleStatus', {}, ctx)).unfinished, true);
+    const second = await call('createSampleRelease', {}, ctx);
     assert.equal(second.created, true);
+    assert.equal(second.done, true);
+    assert.equal(second.progress, undefined, 'stored progress stays on the server');
+    assert.equal((await call('sampleStatus', {}, ctx)).unfinished, false);
+    assert.ok(fake.created.every((i) => i.fields.assignee === null || i.fields.assignee.displayName === 'Judge'));
     assert.equal(fake.versions.length, 1);
     assert.equal(fake.created.length, 10);
     assert.equal(new Set(fake.created.map((i) => i.fields.summary)).size, 10);

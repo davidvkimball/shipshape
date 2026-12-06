@@ -11,7 +11,8 @@ import { canAdminister, getConfig, saveConfig } from './config-store';
 import { validateConfigInput } from './core/config';
 import { markdownToStorage, titleFrom, withoutTitle } from './core/storage-format';
 import { mapIssue } from './core/map';
-import { seedSampleRelease } from './core/seed';
+import { kvs } from '@forge/kvs';
+import { emptyProgress, seedSampleRelease, type SeedProgress } from './core/seed';
 import { SAMPLE_ISSUES, SAMPLE_VERSION } from './core/sample-release';
 import { forgeSeedJira } from './seed-store';
 
@@ -37,11 +38,17 @@ resolver.define('analyse', async ({ payload, context }) => {
   return analyse(projectKey, (payload as { versionId?: string }).versionId, (context as any)?.cloudId);
 });
 
+const sampleKey = (projectKey: string) => `sample-release:${projectKey}`;
+/** Time one resolver call may spend seeding before it hands back to the page (resolvers stop at about 25 s). */
+const SEED_BUDGET_MS = 15_000;
+
 // Project page, empty project: offer judges and new users a sample release.
 resolver.define('sampleStatus', async ({ context }) => {
   const projectKey = (context as any)?.extension?.project?.key as string | undefined;
   if (!projectKey) return { canCreate: false };
-  return { canCreate: await canAdminister(projectKey), name: SAMPLE_VERSION.name, issues: SAMPLE_ISSUES.length };
+  const saved = (await kvs.get<{ progress: SeedProgress; done: boolean }>(sampleKey(projectKey))) as { done: boolean } | undefined;
+  // unfinished: an earlier run stopped partway (timeout, error), so offer to finish it even though a release now exists.
+  return { canCreate: await canAdminister(projectKey), name: SAMPLE_VERSION.name, issues: SAMPLE_ISSUES.length, unfinished: saved ? !saved.done : false };
 });
 
 resolver.define('createSampleRelease', async ({ context }) => {
@@ -49,12 +56,25 @@ resolver.define('createSampleRelease', async ({ context }) => {
   if (!projectKey) return { error: 'Open Shipshape from a Jira project.' };
   // Creating releases needs project admin rights in Jira anyway; say so up front.
   if (!(await canAdminister(projectKey))) return { error: 'Only project admins can create the sample release.' };
+  // UI resolvers have about 25 seconds, and seeding makes around 40 Jira calls, so each call
+  // does what fits in a time budget and the page calls again until done. Progress lives in
+  // storage, so a resume never creates an issue twice or skips moving one.
+  const key = sampleKey(projectKey);
+  const saved = (await kvs.get<{ progress: SeedProgress; done: boolean }>(key)) as { progress: SeedProgress; done: boolean } | undefined;
+  const progress = saved?.progress ?? emptyProgress();
   try {
-    return await seedSampleRelease(forgeSeedJira, projectKey, {
+    const r = await seedSampleRelease(forgeSeedJira, projectKey, {
       sample: { version: SAMPLE_VERSION, issues: SAMPLE_ISSUES },
       openBlockers: (issue) => mapIssue(issue).openBlockers,
+      accountId: (context as any)?.accountId,
+      progress,
+      deadline: Date.now() + SEED_BUDGET_MS,
     });
+    await kvs.set(key, { progress: r.progress, done: r.done });
+    const { progress: _omit, ...rest } = r;
+    return rest;
   } catch (e) {
+    await kvs.set(key, { progress, done: false });
     return { error: e instanceof Error ? e.message : String(e) };
   }
 });

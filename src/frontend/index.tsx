@@ -86,7 +86,12 @@ function App() {
   const [spaceKey, setSpaceKey] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState<{ ok: boolean; text: string } | null>(null);
-  const [sample, setSample] = useState<{ canCreate: boolean; name?: string; issues?: number } | null>(null);
+  const [sample, setSample] = useState<{ canCreate: boolean; name?: string; issues?: number; unfinished?: boolean } | null>(null);
+  const [seedCount, setSeedCount] = useState<string | null>(null);
+  // Guards against a double click before the disabled state renders.
+  const seedingRef = useRef(false);
+  const currentVersion = useRef<string | undefined>(undefined);
+  currentVersion.current = versionId;
   const [seeding, setSeeding] = useState(false);
   const [seedMessage, setSeedMessage] = useState<string | null>(null);
 
@@ -141,32 +146,57 @@ function App() {
 
   // Nothing to check (a fresh project, or a judge's test site): offer the sample release.
   const empty = Boolean(result?.noRelease);
+  // Ask once per page: offered on empty projects, or when an earlier run stopped partway.
   useEffect(() => {
-    if (!empty || sample) return;
+    if (!projectKey || sample) return;
     invoke('sampleStatus')
-      .then((r) => setSample(r as { canCreate: boolean; name?: string; issues?: number }))
+      .then((r) => setSample(r as { canCreate: boolean; name?: string; issues?: number; unfinished?: boolean }))
       .catch(() => setSample({ canCreate: false }));
-  }, [empty]);
+  }, [projectKey]);
+  const offerSample = Boolean(sample?.canCreate && (empty || sample?.unfinished));
 
   const createSample = async () => {
+    if (seedingRef.current) return;
+    seedingRef.current = true;
     setSeeding(true);
     setSeedMessage(null);
     try {
-      const r = (await invoke('createSampleRelease')) as { versionId?: string; created?: boolean; warnings?: string[]; error?: string };
-      if (r.error || !r.versionId) {
-        setSeedMessage(r.error ?? 'Could not create the sample release.');
+      type Seeded = { versionId?: string; done?: boolean; made?: number; total?: number; warnings?: string[]; error?: string };
+      const warnings = new Set<string>();
+      let r: Seeded = {};
+      // Each call does what fits in the resolver's time limit; keep going until the release is complete.
+      for (let round = 0; round < 12; round++) {
+        r = (await invoke('createSampleRelease')) as Seeded;
+        if (r.error || !r.versionId) {
+          setSeedMessage(`${r.error ?? 'Could not create the sample release.'} Press the button again to pick up where it stopped.`);
+          setSample((s) => (s ? { ...s, unfinished: true } : s));
+          return;
+        }
+        r.warnings?.forEach((w) => warnings.add(w));
+        if (r.done) break;
+        setSeedCount(`${r.made ?? 0} of ${r.total ?? 0} issues`);
+      }
+      if (!r.done) {
+        setSeedMessage('Jira is slow right now. Press the button again to finish the sample release.');
+        setSample((s) => (s ? { ...s, unfinished: true } : s));
         return;
       }
-      setSeedMessage(r.warnings?.length ? r.warnings.join(' ') : null);
+      setSample((s) => (s ? { ...s, unfinished: false } : s));
+      setSeedMessage(warnings.size ? [...warnings].join(' ') : null);
       // Picking the release loads it (see the effect above). Jira search can lag a moment
-      // behind brand new issues, so check once more shortly after.
-      const id = r.versionId;
+      // behind brand new issues, so check once more shortly after, unless the user moved on.
+      const id = r.versionId!;
       setVersionId(id);
-      setTimeout(() => load(id), 3000);
+      setTimeout(() => {
+        if (currentVersion.current === id) load(id);
+      }, 3000);
     } catch (e) {
-      setSeedMessage(e instanceof Error ? e.message : String(e));
+      setSeedMessage(`${e instanceof Error ? e.message : String(e)} Press the button again to pick up where it stopped.`);
+      setSample((s) => (s ? { ...s, unfinished: true } : s));
     } finally {
+      seedingRef.current = false;
       setSeeding(false);
+      setSeedCount(null);
     }
   };
 
@@ -202,14 +232,14 @@ function App() {
         </SectionMessage>
       )}
 
-      {empty && sample?.canCreate && (
+      {offerSample && sample && (
         <Box xcss={card}>
           <Stack space="space.100">
-            <Heading size="small">Try it with a sample release</Heading>
+            <Heading size="small">{sample.unfinished ? 'Finish the sample release' : 'Try it with a sample release'}</Heading>
             <Text>{`Creates the release "${sample.name}" with ${sample.issues} realistic issues in this project, including a blocker, an unassigned task and a story with no acceptance criteria, so you can see every check. Nothing is deleted.`}</Text>
             <Inline>
               <Button appearance="primary" onClick={createSample} isDisabled={seeding}>
-                {seeding ? 'Creating issues' : 'Create a sample release'}
+                {seeding ? `Creating issues${seedCount ? ` (${seedCount})` : ''}` : sample.unfinished ? 'Finish the sample release' : 'Create a sample release'}
               </Button>
             </Inline>
           </Stack>

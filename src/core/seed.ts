@@ -10,8 +10,8 @@ export interface SeedJira {
   project(key: string): Promise<{ id: string; issueTypes?: { name: string; subtask?: boolean }[] }>;
   myself(): Promise<{ accountId: string }>;
   versions(key: string): Promise<{ id: string; name: string; archived?: boolean }[]>;
-  /** Summary and key of every issue already in a release, so a half-finished run can resume. */
-  issuesInVersion(versionId: string): Promise<{ key: string; summary: string }[]>;
+  /** Summary, key and status category of every issue already in a release, so a half-finished run can resume. */
+  issuesInVersion(versionId: string): Promise<{ key: string; summary: string; statusCategory?: string }[]>;
   createVersion(body: unknown): Promise<{ id: string }>;
   createIssue(body: unknown): Promise<{ key: string }>;
   transitions(issueKey: string): Promise<{ transitions: { id: string; to: { statusCategory: { key: string } } }[] }>;
@@ -26,6 +26,26 @@ export interface SeedOptions {
   /** Open blocker keys on an issue (mapIssue(issue).openBlockers). */
   openBlockers: (issue: JiraIssue) => string[];
   now?: number;
+  /** The signed-in user's account id (Forge resolver context). Saves a /myself call and its extra scope. */
+  accountId?: string;
+  /** What earlier runs already did. Updated in place; persist it between runs so a resume never duplicates. */
+  progress?: SeedProgress;
+  /** Stop before starting a new Jira step after this time (ms since epoch) and report done: false. */
+  deadline?: number;
+}
+
+export interface SeedProgress {
+  versionId?: string;
+  /** Sample ref to issue key. */
+  keys: Record<string, string>;
+  /** Refs already moved to their status. */
+  moved: string[];
+  /** Refs whose blocker link is in place. */
+  linked: string[];
+}
+
+export function emptyProgress(): SeedProgress {
+  return { keys: {}, moved: [], linked: [] };
 }
 
 export interface SeedResult {
@@ -35,6 +55,12 @@ export interface SeedResult {
   versionName: string;
   issueKeys: string[];
   warnings: string[];
+  /** False when the run stopped at the deadline; call again to continue. */
+  done: boolean;
+  progress: SeedProgress;
+  /** Sample issues that exist so far, out of total. */
+  made: number;
+  total: number;
 }
 
 const doc = (text: string) => ({
@@ -54,87 +80,144 @@ export function pickIssueType(wanted: string, available: { name: string; subtask
 export async function seedSampleRelease(jira: SeedJira, projectKey: string, options: SeedOptions): Promise<SeedResult> {
   const { version: sampleVersion, issues: sampleIssues } = options.sample;
   const now = options.now ?? Date.now();
+  const progress = options.progress ?? emptyProgress();
   const warnings: string[] = [];
   let created = false;
+  // Every call makes at least one step of progress, so repeated calls always finish.
+  let steps = 0;
+  const outOfTime = () => steps > 0 && options.deadline !== undefined && Date.now() > options.deadline;
 
   // Resume instead of duplicating: reuse a live release with the sample's name and only add what is missing.
-  let version = (await jira.versions(projectKey)).find((v) => v.name === sampleVersion.name && !v.archived);
+  const versions = await jira.versions(projectKey);
+  let version =
+    versions.find((v) => v.id === progress.versionId && !v.archived) ??
+    versions.find((v) => v.name === sampleVersion.name && !v.archived);
   const project = await jira.project(projectKey);
   if (!version) {
+    if (versions.some((v) => v.name === sampleVersion.name)) {
+      throw new Error(`An archived release is already called "${sampleVersion.name}". Unarchive it or rename it, then try again.`);
+    }
     const releaseDate = new Date(now + sampleVersion.releaseDays * 86_400_000).toISOString().slice(0, 10);
     version = { ...(await jira.createVersion({ name: sampleVersion.name, projectId: Number(project.id), releaseDate })), name: sampleVersion.name };
     created = true;
+    steps++;
+    // A brand new release: anything in progress belonged to an older one.
+    progress.keys = {};
+    progress.moved = [];
+    progress.linked = [];
   }
-  const existing = version && !created ? await jira.issuesInVersion(version.id) : [];
-  const me = await jira.myself();
+  if (progress.versionId !== version.id) {
+    progress.versionId = version.id;
+  }
+  const existing = created ? [] : await jira.issuesInVersion(version.id);
+  const accountId = options.accountId ?? (await jira.myself()).accountId;
 
-  const keys = new Map<string, string>();
+  const keys = new Map<string, string>(Object.entries(progress.keys));
+  const result = (done: boolean): SeedResult => ({
+    created,
+    versionId: version!.id,
+    versionName: sampleVersion.name,
+    issueKeys: sampleIssues.map((s) => keys.get(s.ref)).filter((k): k is string => Boolean(k)),
+    warnings,
+    done,
+    progress,
+    made: sampleIssues.filter((s) => keys.has(s.ref)).length,
+    total: sampleIssues.length,
+  });
+
   let withPriority = true;
+  let withAssignee = true;
   for (const s of sampleIssues) {
-    const already = existing.find((i) => i.summary === s.summary);
-    if (already) {
-      keys.set(s.ref, already.key);
-      continue;
+    const target = s.state === 'done' ? 'done' : s.state === 'todo' ? undefined : 'indeterminate';
+    const found = keys.has(s.ref) ? undefined : existing.find((i) => i.summary === s.summary);
+    if (found) {
+      keys.set(s.ref, found.key);
+      progress.keys[s.ref] = found.key;
+      // Found by search, not by our own record: it may already be in the right status.
+      if (target && found.statusCategory === target && !progress.moved.includes(s.ref)) progress.moved.push(s.ref);
     }
-    const issuetype = pickIssueType(s.type, project.issueTypes);
-    const fields: Record<string, unknown> = {
-      project: { key: projectKey },
-      issuetype: { name: issuetype },
-      summary: s.summary,
-      description: doc(s.description),
-      labels: s.labels ?? [],
-      fixVersions: [{ id: version.id }],
+    if (!keys.has(s.ref)) {
+      if (outOfTime()) return result(false);
+      const issuetype = pickIssueType(s.type, project.issueTypes);
+      const fields: Record<string, unknown> = {
+        project: { key: projectKey },
+        issuetype: { name: issuetype },
+        summary: s.summary,
+        description: doc(s.description),
+        labels: s.labels ?? [],
+        fixVersions: [{ id: version.id }],
+      };
       // Explicit null so the project's default assignee does not kick in.
-      assignee: s.unassigned ? null : { accountId: me.accountId },
-    };
-    if (withPriority) fields.priority = { name: s.priority };
-    let made: { key: string };
-    try {
-      made = await jira.createIssue({ fields });
-    } catch (e) {
-      // Some projects leave priority off the create screen; try once more without it.
-      if (!withPriority || !/priority/i.test(e instanceof Error ? e.message : String(e))) throw e;
-      withPriority = false;
-      delete fields.priority;
-      warnings.push('This project does not let new issues set a priority, so the sample issues use the default priority and the high priority check may not show.');
-      made = await jira.createIssue({ fields });
+      if (withAssignee) fields.assignee = s.unassigned ? null : { accountId };
+      if (withPriority) fields.priority = { name: s.priority };
+      let made: { key: string } | undefined;
+      for (let attempt = 0; !made; attempt++) {
+        try {
+          made = await jira.createIssue({ fields });
+        } catch (e) {
+          const message = e instanceof Error ? e.message : String(e);
+          // Some projects leave priority or assignee off the create screen, or have no
+          // "Highest"; try again without the field, once each.
+          if (attempt < 2 && withPriority && /"priority"/i.test(message)) {
+            withPriority = false;
+            delete fields.priority;
+            warnings.push('This project does not accept the sample priorities, so the sample issues use the default priority and the high priority check may not show.');
+          } else if (attempt < 2 && withAssignee && /"assignee"/i.test(message)) {
+            withAssignee = false;
+            delete fields.assignee;
+            warnings.push('This project would not take the sample assignees, so issues use its default assignee and the unassigned check may not show.');
+          } else {
+            throw e;
+          }
+        }
+      }
+      created = true;
+      steps++;
+      keys.set(s.ref, made.key);
+      progress.keys[s.ref] = made.key;
     }
-    created = true;
-    keys.set(s.ref, made.key);
-    if (s.state !== 'todo') {
-      const target = s.state === 'done' ? 'done' : 'indeterminate';
-      const { transitions } = await jira.transitions(made.key);
+    const key = keys.get(s.ref)!;
+    if (target && !progress.moved.includes(s.ref)) {
+      if (outOfTime()) return result(false);
+      const { transitions } = await jira.transitions(key);
       const t = transitions.find((x) => x.to.statusCategory.key === target);
-      if (t) await jira.transition(made.key, t.id);
-      else warnings.push(`No transition to ${target === 'done' ? 'Done' : 'In Progress'} for ${made.key}; move it by hand.`);
+      if (t) await jira.transition(key, t.id);
+      else warnings.push(`No transition to ${target === 'done' ? 'Done' : 'In Progress'} for ${key}; move it by hand.`);
+      progress.moved.push(s.ref);
+      steps++;
     }
   }
 
   // Jira's link direction in the API is easy to get backwards, so create the
   // link, read it back, and flip it if the blocker landed on the wrong side.
   for (const s of sampleIssues.filter((i) => i.blockedBy)) {
+    if (progress.linked.includes(s.ref)) continue;
     const blocked = keys.get(s.ref);
     const blocker = s.blockedBy ? keys.get(s.blockedBy) : undefined;
     if (!blocked || !blocker) continue;
+    if (outOfTime()) return result(false);
     const read = async () => {
       const issue = await jira.issueLinks(blocked);
       return { issue, blockers: options.openBlockers(issue) };
     };
     let check = await read();
-    if (check.blockers.includes(blocker)) continue;
-    const before = new Set(((check.issue.fields.issuelinks ?? []) as { id?: string }[]).map((l) => l.id));
-    await jira.link(blocked, blocker);
-    check = await read();
     if (!check.blockers.includes(blocker)) {
-      // Remove only the link this run just made, then make it the other way round.
-      const fresh = ((check.issue.fields.issuelinks ?? []) as { id?: string }[]).find((l) => l.id && !before.has(l.id));
-      if (fresh?.id) await jira.deleteLink(fresh.id);
-      await jira.link(blocker, blocked);
+      const before = new Set(((check.issue.fields.issuelinks ?? []) as { id?: string }[]).map((l) => l.id));
+      await jira.link(blocked, blocker);
       check = await read();
+      if (!check.blockers.includes(blocker)) {
+        // Remove only the link this run just made, then make it the other way round.
+        const fresh = ((check.issue.fields.issuelinks ?? []) as { id?: string }[]).find((l) => l.id && !before.has(l.id));
+        if (fresh?.id) await jira.deleteLink(fresh.id);
+        await jira.link(blocker, blocked);
+        check = await read();
+      }
+      created = true;
+      if (!check.blockers.includes(blocker)) warnings.push(`Check that ${blocker} blocks ${blocked}.`);
     }
-    created = true;
-    if (!check.blockers.includes(blocker)) warnings.push(`Check that ${blocker} blocks ${blocked}.`);
+    progress.linked.push(s.ref);
+    steps++;
   }
 
-  return { created, versionId: version.id, versionName: sampleVersion.name, issueKeys: [...keys.values()], warnings };
+  return result(true);
 }

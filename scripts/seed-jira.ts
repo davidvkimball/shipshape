@@ -35,11 +35,11 @@ const client: SeedJira = {
   myself: () => jira('/rest/api/3/myself'),
   versions: (key) => jira(`/rest/api/3/project/${e(key)}/versions`),
   issuesInVersion: async (versionId) => {
-    const page = await jira<{ issues: { key: string; fields: { summary: string } }[] }>('/rest/api/3/search/jql', {
+    const page = await jira<{ issues: { key: string; fields: { summary: string; status?: { statusCategory?: { key?: string } } } }[] }>('/rest/api/3/search/jql', {
       method: 'POST',
-      body: { jql: `fixVersion = ${Number(versionId)}`, fields: ['summary'], maxResults: 100 },
+      body: { jql: `fixVersion = ${Number(versionId)}`, fields: ['summary', 'status'], maxResults: 100 },
     });
-    return page.issues.map((i) => ({ key: i.key, summary: i.fields.summary }));
+    return page.issues.map((i) => ({ key: i.key, summary: i.fields.summary, statusCategory: i.fields.status?.statusCategory?.key }));
   },
   createVersion: (body) => jira('/rest/api/3/version', { method: 'POST', body }),
   createIssue: (body) => jira('/rest/api/3/issue', { method: 'POST', body }),
