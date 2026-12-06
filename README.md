@@ -30,7 +30,7 @@ Every check is a plain rule with the issue keys attached, so the score is never 
 
 ## Release notes
 
-Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` or `API:` and verbs like "Fix:" are cleaned up. Issues labelled `internal`, `chore`, `tech-debt` or `no-release-notes`, and sub-tasks, are left out. The Rovo agent rewrites the draft for customers and keeps every issue key so the team can trace it. Say "publish it to ENG" and it creates the Confluence page, or type a space key on the Release notes tab and click Publish to Confluence. Markdown is escaped and converted to Confluence storage format, so nothing raw gets through.
+Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` or `API:` and verbs like "Fix:" are cleaned up. Issues labelled `internal`, `chore`, `tech-debt` or `no-release-notes` (admins can change this list), and sub-tasks, are left out. The Rovo agent rewrites the draft for customers and keeps every issue key so the team can trace it. Say "publish it to ENG" and it creates the Confluence page, or type a space key on the Release notes tab and click Publish to Confluence. Markdown is escaped and converted to Confluence storage format, so nothing raw gets through.
 
 ## Built on Forge
 
@@ -47,7 +47,7 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 
 ```sh
 pnpm install
-pnpm test        # unit tests for scoring, notes and Jira mapping
+pnpm test        # unit tests, plus backend tests that run the real handlers against a fake Jira, Confluence and Teamwork Graph
 pnpm typecheck
 pnpm demo        # prints a full report for a sample release, no Jira needed
 ```
