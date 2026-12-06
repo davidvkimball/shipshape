@@ -14,6 +14,8 @@ export interface SeedJira {
   issuesInVersion(versionId: string): Promise<{ key: string; summary: string; statusCategory?: string }[]>;
   createVersion(body: unknown): Promise<{ id: string }>;
   createIssue(body: unknown): Promise<{ key: string }>;
+  /** Put an issue in a release after creating it, for projects whose create screen has no Fix versions field. */
+  setFixVersion(issueKey: string, versionId: string): Promise<void>;
   transitions(issueKey: string): Promise<{ transitions: { id: string; to: { statusCategory: { key: string } } }[] }>;
   transition(issueKey: string, transitionId: string): Promise<void>;
   link(inwardKey: string, outwardKey: string): Promise<void>;
@@ -127,6 +129,7 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
 
   let withPriority = true;
   let withAssignee = true;
+  let withFixVersion = true;
   for (const s of sampleIssues) {
     const target = s.state === 'done' ? 'done' : s.state === 'todo' ? undefined : 'indeterminate';
     const found = keys.has(s.ref) ? undefined : existing.find((i) => i.summary === s.summary);
@@ -145,8 +148,8 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
         summary: s.summary,
         description: doc(s.description),
         labels: s.labels ?? [],
-        fixVersions: [{ id: version.id }],
       };
+      if (withFixVersion) fields.fixVersions = [{ id: version.id }];
       // Explicit null so the project's default assignee does not kick in.
       if (withAssignee) fields.assignee = s.unassigned ? null : { accountId };
       if (withPriority) fields.priority = { name: s.priority };
@@ -158,11 +161,15 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
           const message = e instanceof Error ? e.message : String(e);
           // Some projects leave priority or assignee off the create screen, or have no
           // "Highest"; try again without the field, once each.
-          if (attempt < 2 && withPriority && /"priority"/i.test(message)) {
+          if (attempt < 3 && withPriority && /"priority"/i.test(message)) {
             withPriority = false;
             delete fields.priority;
             warnings.push('This project does not accept the sample priorities, so the sample issues use the default priority and the high priority check may not show.');
-          } else if (attempt < 2 && withAssignee && /"assignee"/i.test(message)) {
+          } else if (attempt < 3 && withFixVersion && /"fixVersions"/i.test(message)) {
+            // Team-managed projects and some screens refuse Fix versions on create; set it right after instead.
+            withFixVersion = false;
+            delete fields.fixVersions;
+          } else if (attempt < 3 && withAssignee && /"assignee"/i.test(message)) {
             withAssignee = false;
             delete fields.assignee;
             warnings.push('This project would not take the sample assignees, so issues use its default assignee and the unassigned check may not show.');
@@ -174,6 +181,7 @@ export async function seedSampleRelease(jira: SeedJira, projectKey: string, opti
       created = true;
       steps++;
       keys.set(s.ref, made.key);
+      if (!withFixVersion) await jira.setFixVersion(made.key, version.id);
       progress.keys[s.ref] = made.key;
     }
     const key = keys.get(s.ref)!;

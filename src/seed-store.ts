@@ -28,6 +28,16 @@ export const forgeSeedJira: SeedJira = {
   },
   createVersion: async (data) => body(await post(route`/rest/api/3/version`, data), 'create the release'),
   createIssue: async (data) => body(await post(route`/rest/api/3/issue`, data), 'create an issue'),
+  setFixVersion: async (key, versionId) => {
+    await body(
+      await api.asUser().requestJira(route`/rest/api/3/issue/${key}`, {
+        method: 'PUT',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ update: { fixVersions: [{ add: { id: versionId } }] } }),
+      }),
+      'add an issue to the release',
+    );
+  },
   transitions: async (key) => body(await get(route`/rest/api/3/issue/${key}/transitions`), 'read transitions'),
   transition: async (key, id) => {
     await body(await post(route`/rest/api/3/issue/${key}/transitions`, { transition: { id } }), 'move an issue');

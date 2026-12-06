@@ -43,6 +43,9 @@ const client: SeedJira = {
   },
   createVersion: (body) => jira('/rest/api/3/version', { method: 'POST', body }),
   createIssue: (body) => jira('/rest/api/3/issue', { method: 'POST', body }),
+  setFixVersion: async (key, versionId) => {
+    await jira(`/rest/api/3/issue/${e(key)}`, { method: 'PUT', body: { update: { fixVersions: [{ add: { id: versionId } }] } } });
+  },
   transitions: (key) => jira(`/rest/api/3/issue/${e(key)}/transitions`),
   transition: (key, id) => jira(`/rest/api/3/issue/${e(key)}/transitions`, { method: 'POST', body: { transition: { id } } }),
   link: (inwardKey, outwardKey) =>

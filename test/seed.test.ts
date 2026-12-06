@@ -8,7 +8,7 @@ import type { JiraIssue } from '../src/core/map.ts';
 
 type Issue = { key: string; summary: string; version: string; status: string; blockers: string[]; assignee: unknown };
 
-function memoryJira(opts: { noAssignee?: boolean; archived?: boolean } = {}) {
+function memoryJira(opts: { noAssignee?: boolean; archived?: boolean; noFixVersionOnCreate?: boolean } = {}) {
   const versions: { id: string; name: string; archived?: boolean }[] = opts.archived ? [{ id: '1', name: SAMPLE_VERSION.name, archived: true }] : [];
   const issues: Issue[] = [];
   const calls: string[] = [];
@@ -28,9 +28,14 @@ function memoryJira(opts: { noAssignee?: boolean; archived?: boolean } = {}) {
       calls.push('createIssue');
       const f = body.fields;
       if (opts.noAssignee && 'assignee' in f) throw new Error('Jira could not create an issue (400): {"errors":{"assignee":"Unassigned issues not allowed"}}');
+      if (opts.noFixVersionOnCreate && f.fixVersions) throw new Error('Jira could not create an issue (400): {"errors":{"fixVersions":"Field cannot be set"}}');
       const key = `T-${issues.length + 1}`;
-      issues.push({ key, summary: f.summary, version: f.fixVersions[0].id, status: 'new', blockers: [], assignee: f.assignee });
+      issues.push({ key, summary: f.summary, version: f.fixVersions?.[0]?.id ?? '', status: 'new', blockers: [], assignee: f.assignee });
       return { key };
+    },
+    setFixVersion: async (key, id) => {
+      calls.push('setFixVersion');
+      find(key).version = id;
     },
     transitions: async () => (calls.push('transitions'), { transitions: [{ id: 'p', to: { statusCategory: { key: 'indeterminate' } } }, { id: 'd', to: { statusCategory: { key: 'done' } } }] }),
     transition: async (key, id) => {
@@ -101,6 +106,15 @@ test('a project that refuses the sample assignees still gets the sample, with a 
   assert.equal(r.done, true);
   assert.equal(m.issues.length, 10);
   assert.match(r.warnings.join(' '), /default assignee/);
+});
+
+test('a create screen without Fix versions: issues are added to the release right after', async () => {
+  const m = memoryJira({ noFixVersionOnCreate: true });
+  const r = await seedSampleRelease(m.jira, 'T', options({ accountId: 'ctx' }));
+  assert.equal(r.done, true);
+  assert.equal(m.issues.length, 10);
+  assert.ok(m.issues.every((i) => i.version === r.versionId));
+  assert.equal(m.calls.filter((c) => c === 'setFixVersion').length, 10);
 });
 
 test('an archived release with the sample name is reported, not duplicated', async () => {
