@@ -38,3 +38,11 @@ export async function getReleaseIssues(versionId: string): Promise<ReleaseIssue[
   } while (nextPageToken && issues.length < MAX_ISSUES);
   return issues;
 }
+
+export async function getIssueFixVersions(issueKey: string): Promise<ReleaseVersion[]> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=fixVersions`, {
+    headers: { Accept: 'application/json' },
+  });
+  const issue = await json<{ fields: { fixVersions?: JiraVersion[] } }>(res);
+  return (issue.fields.fixVersions ?? []).map(mapVersion);
+}

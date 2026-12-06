@@ -6,6 +6,14 @@ modules:
         function: resolver
       render: native
       title: Shipshape
+  jira:issuePanel:
+    - key: shipshape-issue-panel
+      resource: issue
+      resolver:
+        function: resolver
+      render: native
+      title: Release readiness
+      icon: resource:icons;shipshape.svg
   rovo:agent:
     - key: shipshape-agent
       name: Shipshape
@@ -97,6 +105,10 @@ modules:
 resources:
   - key: main
     path: src/frontend/index.tsx
+  - key: issue
+    path: src/frontend/issue.tsx
+  - key: icons
+    path: static/icons
   - key: agent-prompt
     path: src/agent
 permissions:

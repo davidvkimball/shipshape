@@ -162,3 +162,20 @@ test('notes say planned for unreleased versions', () => {
   assert.match(buildReleaseNotes(version, []).markdown, /Planned for 2026-12-20/);
   assert.match(buildReleaseNotes({ ...version, released: true }, []).markdown, /Released 2026-12-20/);
 });
+
+test('issueRole explains one issue in the context of its release', async () => {
+  const { issueRole } = await import('../src/core/readiness.ts');
+  const r = scoreRelease(
+    version,
+    [
+      issue({ key: 'S-1' }),
+      issue({ key: 'S-2', priority: 'High', statusCategory: 'indeterminate', openBlockers: ['S-3'], assignee: null }),
+      issue({ key: 'S-3', type: 'Bug', statusCategory: 'new' }),
+    ],
+    { now: NOW },
+  );
+  assert.equal(issueRole(r, 'S-1').summary, 'This issue is not holding up 2.4.');
+  assert.match(issueRole(r, 'S-2').summary, /blocked, and it is holding up 2\.4/);
+  assert.deepEqual(issueRole(r, 'S-2').problems.map((p) => p.id), ['blockers', 'urgent-open', 'unassigned']);
+  assert.equal(issueRole(r, 'S-3').summary, 'This issue is on the risk list for 2.4: open bugs.');
+});

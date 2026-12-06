@@ -204,3 +204,22 @@ function headline(verdict: Verdict, checks: CheckResult[]): string {
   if (verdict === 'almost') return `Almost there. Biggest risk: ${worst?.detail ?? 'a few loose ends.'}`;
   return `Hold the release. ${worst?.detail ?? ''}`.trim();
 }
+
+export interface IssueRole {
+  key: string;
+  problems: { id: string; title: string; level: CheckLevel }[];
+  summary: string;
+}
+
+/** What one issue contributes to the release's problems, in plain words. */
+export function issueRole(report: ReadinessReport, key: string): IssueRole {
+  const problems = report.checks
+    .filter((c) => c.level !== 'pass' && c.id !== 'schedule' && c.id !== 'unfinished' && c.issueKeys.includes(key))
+    .map(({ id, title, level }) => ({ id, title, level }));
+  const name = report.version.name;
+  let summary: string;
+  if (problems.length === 0) summary = `This issue is not holding up ${name}.`;
+  else if (problems.some((p) => p.id === 'blockers')) summary = `This issue is blocked, and it is holding up ${name}.`;
+  else summary = `This issue is on the risk list for ${name}: ${problems.map((p) => p.title.toLowerCase()).join(', ')}.`;
+  return { key, problems, summary };
+}

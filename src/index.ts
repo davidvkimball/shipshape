@@ -1,9 +1,9 @@
 import Resolver from '@forge/resolver';
 import { buildReleaseNotes } from './core/notes';
 import { pickVersion } from './core/map';
-import { scoreRelease } from './core/readiness';
+import { issueRole, scoreRelease } from './core/readiness';
 import { trendOf } from './core/history';
-import { getReleaseIssues, getVersions } from './jira';
+import { getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
 import { recordSnapshot } from './history-store';
 import { createPage } from './confluence';
 import { markdownToStorage, titleFrom, withoutTitle } from './core/storage-format';
@@ -27,6 +27,23 @@ resolver.define('analyse', async ({ payload, context }) => {
   const projectKey = (context as any)?.extension?.project?.key ?? (payload as { projectKey?: string }).projectKey;
   if (!projectKey) return { error: 'Open Shipshape from a Jira project.' };
   return analyse(projectKey, (payload as { versionId?: string }).versionId);
+});
+
+// Issue panel: how does this one issue affect its release?
+resolver.define('issueRole', async ({ context }) => {
+  const issueKey = (context as any)?.extension?.issue?.key as string | undefined;
+  if (!issueKey) return { error: 'Open Shipshape from a Jira issue.' };
+  const versions = await getIssueFixVersions(issueKey);
+  const version = versions.find((v) => !v.released) ?? versions[0];
+  if (!version) return { noRelease: true };
+  const report = scoreRelease(version, await getReleaseIssues(version.id));
+  return {
+    release: version.name,
+    score: report.score,
+    verdict: report.verdict,
+    headline: report.headline,
+    role: issueRole(report, issueKey),
+  };
 });
 
 export const handler = resolver.getDefinitions();
