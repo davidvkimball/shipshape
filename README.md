@@ -38,7 +38,7 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 - `jira:projectSettingsPage` in UI Kit (`src/frontend/settings.tsx`): per project rules, saved in Forge storage, editable only by project admins (checked on the server)
 - `jira:issuePanel` in UI Kit (`src/frontend/issue.tsx`): on any issue, see the release verdict and whether this issue is holding it up
 - `rovo:agent` with three actions: Check release readiness, Draft release notes, and Publish release notes to Confluence
-- Jira and Confluence REST APIs through `@forge/api` as the signed in user, so everyone sees only what they already can. Scopes: `read:jira-work`, `storage:app`, `read:space:confluence`, `write:page:confluence`
+- Jira and Confluence REST APIs through `@forge/api` as the signed in user, so everyone sees only what they already can. Scopes: `read:jira-work`, `write:jira-work` (only for the optional sample release button), `storage:app`, `read:space:confluence`, `write:page:confluence`
 - Teamwork Graph (Preview) through `requestTeamworkGraph` and the curated `jiraWorkItemLinkedExternalPullRequests` query, batched with GraphQL aliases, scopes `read:graph:issue:jira` and `read:graph:pull-request:external`. If the graph returns nothing, the check is skipped instead of guessed.
 - Forge key value storage keeps one score snapshot per release per day, so the page and the agent can show the trend ("Up 34 points since Dec 3")
 - No external egress and no outside servers: it runs entirely on Atlassian
@@ -60,7 +60,9 @@ forge deploy
 forge install    # pick Jira and your site
 ```
 
-Seed a demo project with a realistic release (10 issues, one blocker, a missing acceptance criteria story, an unowned task):
+Try it on an empty project: open Apps > Shipshape, and if the project has no releases, a project admin can click **Create a sample release**. It creates the release "2.4 Spring Menu" with 10 realistic issues (one blocker, a story with no acceptance criteria, an unowned task), as the signed in user, and never deletes anything. Clicking it again does not make a second copy.
+
+Or seed from the command line with an API token (same code, `src/core/seed.ts`):
 
 ```sh
 JIRA_SITE=https://your-site.atlassian.net JIRA_EMAIL=you@example.com \

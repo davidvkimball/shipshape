@@ -123,6 +123,7 @@ resources:
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
     - storage:app
     - read:space:confluence
     - write:page:confluence

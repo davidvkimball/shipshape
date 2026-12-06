@@ -85,6 +85,9 @@ function App() {
   const [spaceKey, setSpaceKey] = useState('');
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState<{ ok: boolean; text: string } | null>(null);
+  const [sample, setSample] = useState<{ canCreate: boolean; name?: string; issues?: number } | null>(null);
+  const [seeding, setSeeding] = useState(false);
+  const [seedMessage, setSeedMessage] = useState<string | null>(null);
 
   const publish = async () => {
     setPublishing(true);
@@ -135,6 +138,34 @@ function App() {
     load(versionId);
   }, [projectKey, versionId]);
 
+  // Nothing to check (a fresh project, or a judge's test site): offer the sample release.
+  const empty = Boolean(result?.error && !result.report);
+  useEffect(() => {
+    if (!empty || sample) return;
+    invoke('sampleStatus')
+      .then((r) => setSample(r as { canCreate: boolean; name?: string; issues?: number }))
+      .catch(() => setSample({ canCreate: false }));
+  }, [empty]);
+
+  const createSample = async () => {
+    setSeeding(true);
+    setSeedMessage(null);
+    try {
+      const r = (await invoke('createSampleRelease')) as { versionId?: string; created?: boolean; warnings?: string[]; error?: string };
+      if (r.error || !r.versionId) {
+        setSeedMessage(r.error ?? 'Could not create the sample release.');
+        return;
+      }
+      setSeedMessage(r.warnings?.length ? r.warnings.join(' ') : null);
+      setVersionId(r.versionId);
+      await load(r.versionId);
+    } catch (e) {
+      setSeedMessage(e instanceof Error ? e.message : String(e));
+    } finally {
+      setSeeding(false);
+    }
+  };
+
   if (!projectKey || (loading && !result)) return <Spinner label="Reading your release" />;
 
   const report = result?.report;
@@ -160,7 +191,27 @@ function App() {
         </Button>
       </Inline>
 
-      {result?.error && <SectionMessage appearance="warning" title="Nothing to check yet"><Text>{result.error}</Text></SectionMessage>}
+      {result?.error && (
+        <SectionMessage appearance="warning" title="Nothing to check yet">
+          <Text>{result.error}</Text>
+          {empty && <Text>Add issues to a release (Fix versions) and Shipshape scores it here.</Text>}
+        </SectionMessage>
+      )}
+
+      {empty && sample?.canCreate && (
+        <Box xcss={card}>
+          <Stack space="space.100">
+            <Heading size="small">Try it with a sample release</Heading>
+            <Text>{`Creates the release "${sample.name}" with ${sample.issues} realistic issues in this project, including a blocker, an unassigned task and a story with no acceptance criteria, so you can see every check. Nothing is deleted.`}</Text>
+            <Inline>
+              <Button appearance="primary" onClick={createSample} isDisabled={seeding}>
+                {seeding ? 'Creating issues' : 'Create a sample release'}
+              </Button>
+            </Inline>
+          </Stack>
+        </Box>
+      )}
+      {seedMessage && <SectionMessage appearance="information"><Text>{seedMessage}</Text></SectionMessage>}
 
       {report && (
         <>

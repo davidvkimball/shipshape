@@ -10,6 +10,10 @@ import { createPage } from './confluence';
 import { canAdminister, getConfig, saveConfig } from './config-store';
 import { validateConfigInput } from './core/config';
 import { markdownToStorage, titleFrom, withoutTitle } from './core/storage-format';
+import { mapIssue } from './core/map';
+import { seedSampleRelease } from './core/seed';
+import { SAMPLE_ISSUES, SAMPLE_VERSION } from './core/sample-release';
+import { forgeSeedJira } from './seed-store';
 
 async function analyse(projectKey: string, versionQuery?: string, cloudId?: string) {
   const versions = await getVersions(projectKey);
@@ -31,6 +35,28 @@ resolver.define('analyse', async ({ payload, context }) => {
   const projectKey = (context as any)?.extension?.project?.key ?? (payload as { projectKey?: string }).projectKey;
   if (!projectKey) return { error: 'Open Shipshape from a Jira project.' };
   return analyse(projectKey, (payload as { versionId?: string }).versionId, (context as any)?.cloudId);
+});
+
+// Project page, empty project: offer judges and new users a sample release.
+resolver.define('sampleStatus', async ({ context }) => {
+  const projectKey = (context as any)?.extension?.project?.key as string | undefined;
+  if (!projectKey) return { canCreate: false };
+  return { canCreate: await canAdminister(projectKey), name: SAMPLE_VERSION.name, issues: SAMPLE_ISSUES.length };
+});
+
+resolver.define('createSampleRelease', async ({ context }) => {
+  const projectKey = (context as any)?.extension?.project?.key as string | undefined;
+  if (!projectKey) return { error: 'Open Shipshape from a Jira project.' };
+  // Creating releases needs project admin rights in Jira anyway; say so up front.
+  if (!(await canAdminister(projectKey))) return { error: 'Only project admins can create the sample release.' };
+  try {
+    return await seedSampleRelease(forgeSeedJira, projectKey, {
+      sample: { version: SAMPLE_VERSION, issues: SAMPLE_ISSUES },
+      openBlockers: (issue) => mapIssue(issue).openBlockers,
+    });
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : String(e) };
+  }
 });
 
 // Issue panel: how does this one issue affect its release?

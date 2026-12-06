@@ -5,9 +5,11 @@
 //   JIRA_API_TOKEN=... JIRA_PROJECT=SHIP node scripts/seed-jira.ts
 //
 // It creates a fix version, ten issues, moves them to the right status, and
-// links one blocker. It does not delete anything.
-import { mapIssue, type JiraIssue } from '../src/core/map.ts';
-import { SAMPLE_ISSUES, SAMPLE_VERSION } from './sample-release.ts';
+// links one blocker. It does not delete anything. The app's "Create a sample
+// release" button runs the same code (src/core/seed.ts) as the signed-in user.
+import { seedSampleRelease, type SeedJira } from '../src/core/seed.ts';
+import { mapIssue } from '../src/core/map.ts';
+import { SAMPLE_ISSUES, SAMPLE_VERSION } from '../src/core/sample-release.ts';
 
 const { JIRA_SITE, JIRA_EMAIL, JIRA_API_TOKEN, JIRA_PROJECT } = process.env;
 if (!JIRA_SITE || !JIRA_EMAIL || !JIRA_API_TOKEN || !JIRA_PROJECT) {
@@ -27,71 +29,29 @@ async function jira<T>(path: string, init: { method?: string; body?: unknown } =
   return (text ? JSON.parse(text) : undefined) as T;
 }
 
-const doc = (text: string) => ({
-  type: 'doc',
-  version: 1,
-  content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+const e = encodeURIComponent;
+const client: SeedJira = {
+  project: (key) => jira(`/rest/api/3/project/${e(key)}`),
+  myself: () => jira('/rest/api/3/myself'),
+  versions: (key) => jira(`/rest/api/3/project/${e(key)}/versions`),
+  createVersion: (body) => jira('/rest/api/3/version', { method: 'POST', body }),
+  createIssue: (body) => jira('/rest/api/3/issue', { method: 'POST', body }),
+  transitions: (key) => jira(`/rest/api/3/issue/${e(key)}/transitions`),
+  transition: (key, id) => jira(`/rest/api/3/issue/${e(key)}/transitions`, { method: 'POST', body: { transition: { id } } }),
+  link: (inwardKey, outwardKey) =>
+    jira('/rest/api/3/issueLink', { method: 'POST', body: { type: { name: 'Blocks' }, inwardIssue: { key: inwardKey }, outwardIssue: { key: outwardKey } } }),
+  issueLinks: (key) => jira(`/rest/api/3/issue/${e(key)}?fields=issuelinks`),
+  deleteLink: (id) => jira(`/rest/api/3/issueLink/${e(id)}`, { method: 'DELETE' }),
+};
+
+const result = await seedSampleRelease(client, JIRA_PROJECT, {
+  sample: { version: SAMPLE_VERSION, issues: SAMPLE_ISSUES },
+  openBlockers: (issue) => mapIssue(issue).openBlockers,
 });
-
-const project = await jira<{ id: string }>(`/rest/api/3/project/${JIRA_PROJECT}`);
-const me = await jira<{ accountId: string }>('/rest/api/3/myself');
-const releaseDate = new Date(Date.now() + SAMPLE_VERSION.releaseDays * 86_400_000).toISOString().slice(0, 10);
-const version = await jira<{ id: string }>('/rest/api/3/version', {
-  method: 'POST',
-  body: { name: SAMPLE_VERSION.name, projectId: Number(project.id), releaseDate },
-});
-console.log(`Created version ${SAMPLE_VERSION.name} (${version.id}), release date ${releaseDate}`);
-
-const keys = new Map<string, string>();
-for (const s of SAMPLE_ISSUES) {
-  const created = await jira<{ key: string }>('/rest/api/3/issue', {
-    method: 'POST',
-    body: {
-      fields: {
-        project: { key: JIRA_PROJECT },
-        issuetype: { name: s.type },
-        summary: s.summary,
-        description: doc(s.description),
-        priority: { name: s.priority },
-        labels: s.labels ?? [],
-        fixVersions: [{ id: version.id }],
-        // Explicit null so the project's default assignee does not kick in.
-        assignee: s.unassigned ? null : { accountId: me.accountId },
-      },
-    },
-  });
-  keys.set(s.ref, created.key);
-
-  if (s.state !== 'todo') {
-    const target = s.state === 'done' ? 'done' : 'indeterminate';
-    const { transitions } = await jira<{ transitions: { id: string; to: { statusCategory: { key: string } } }[] }>(
-      `/rest/api/3/issue/${created.key}/transitions`,
-    );
-    const t = transitions.find((x) => x.to.statusCategory.key === target);
-    if (t) await jira(`/rest/api/3/issue/${created.key}/transitions`, { method: 'POST', body: { transition: { id: t.id } } });
-    else console.warn(`No transition to ${target} for ${created.key}; move it by hand.`);
-  }
-  console.log(`${created.key}  ${s.state.padEnd(8)} ${s.summary}`);
+if (!result.created) {
+  console.log(`${JIRA_PROJECT} already has a release named ${result.versionName}; nothing created.`);
+} else {
+  console.log(`Created ${result.versionName} with ${result.issueKeys.join(', ')}`);
 }
-
-// Link blockers. Jira's link direction in the API is easy to get backwards,
-// so create it, read it back, and flip it if needed.
-for (const s of SAMPLE_ISSUES.filter((i) => i.blockedBy)) {
-  const blocked = keys.get(s.ref)!;
-  const blocker = keys.get(s.blockedBy!)!;
-  const readBlockers = async () => {
-    const issue = await jira<JiraIssue>(`/rest/api/3/issue/${blocked}?fields=issuelinks`);
-    return { issue, blockers: mapIssue(issue).openBlockers };
-  };
-  await jira('/rest/api/3/issueLink', { method: 'POST', body: { type: { name: 'Blocks' }, inwardIssue: { key: blocked }, outwardIssue: { key: blocker } } });
-  let check = await readBlockers();
-  if (!check.blockers.includes(blocker)) {
-    const linkId = (check.issue.fields.issuelinks as ({ id?: string } & object)[] | undefined)?.[0]?.id;
-    if (linkId) await jira(`/rest/api/3/issueLink/${linkId}`, { method: 'DELETE' });
-    await jira('/rest/api/3/issueLink', { method: 'POST', body: { type: { name: 'Blocks' }, inwardIssue: { key: blocker }, outwardIssue: { key: blocked } } });
-    check = await readBlockers();
-  }
-  console.log(`${blocker} blocks ${blocked}: ${check.blockers.includes(blocker) ? 'ok' : 'check this link by hand'}`);
-}
-
+for (const w of result.warnings) console.warn(w);
 console.log('\nDone. Open the project, then Apps > Shipshape. Note: the stale work check needs issues untouched for 14 days, so it will not show on fresh data.');

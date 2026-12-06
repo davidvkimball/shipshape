@@ -163,3 +163,112 @@ test('publish: agent markdown becomes an escaped Confluence page; bad space repo
   assert.equal(bad.published, false);
   assert.match(bad.error, /No Confluence space/);
 });
+
+test('empty project: admins can create the sample release, then it scores like a real one', async () => {
+  // A stateful fake Jira project with no releases, like a judge's test site.
+  const versions: { id: string; name: string; releaseDate?: string; released: boolean }[] = [];
+  const created: any[] = [];
+  let linkSeq = 0;
+  const issueByKey = (key: string) => created.find((i) => i.key === key);
+  const inner = (globalThis as any).__fake.jira;
+  (globalThis as any).__fake.jira = (path: string, init?: { method?: string; body?: string }) => {
+    const method = init?.method ?? 'GET';
+    const body = init?.body ? JSON.parse(init.body) : undefined;
+    if (path === '/rest/api/3/project/EMPTY/versions') return { status: 200, body: versions };
+    if (path === '/rest/api/3/project/EMPTY') return { status: 200, body: { id: '777', key: 'EMPTY' } };
+    if (path === '/rest/api/3/myself') return { status: 200, body: { accountId: 'me-1', displayName: 'Judge' } };
+    if (path === '/rest/api/3/version' && method === 'POST') {
+      assert.equal(body.projectId, 777);
+      const v = { id: String(20000 + versions.length), name: body.name, releaseDate: body.releaseDate, released: false };
+      versions.push(v);
+      return { status: 201, body: v };
+    }
+    if (path === '/rest/api/3/issue' && method === 'POST') {
+      const f = body.fields;
+      const key = `EMPTY-${created.length + 1}`;
+      created.push({
+        id: String(30000 + created.length),
+        key,
+        fixVersion: f.fixVersions[0].id,
+        fields: {
+          summary: f.summary,
+          issuetype: { name: f.issuetype.name },
+          status: { name: 'To Do', statusCategory: { key: 'new' } },
+          priority: { name: f.priority.name },
+          assignee: f.assignee ? { displayName: 'Judge' } : null,
+          updated: new Date().toISOString(),
+          description: f.description,
+          labels: f.labels,
+          issuelinks: [],
+        },
+      });
+      return { status: 201, body: { key } };
+    }
+    let m = path.match(/^\/rest\/api\/3\/issue\/(EMPTY-\d+)\/transitions$/);
+    if (m && method === 'GET') return { status: 200, body: { transitions: [{ id: '21', to: { statusCategory: { key: 'indeterminate' } } }, { id: '31', to: { statusCategory: { key: 'done' } } }] } };
+    if (m && method === 'POST') {
+      const done = body.transition.id === '31';
+      issueByKey(m[1]).fields.status = done ? { name: 'Done', statusCategory: { key: 'done' } } : { name: 'In Progress', statusCategory: { key: 'indeterminate' } };
+      return { status: 204, body: '' };
+    }
+    if (path === '/rest/api/3/issueLink' && method === 'POST') {
+      // This fake's convention: outwardIssue "is blocked by" inwardIssue. The seed must cope with either.
+      const id = String(++linkSeq);
+      const inward = issueByKey(body.inwardIssue.key);
+      const outward = issueByKey(body.outwardIssue.key);
+      const type = { inward: 'is blocked by', outward: 'blocks' };
+      outward.fields.issuelinks.push({ id, type, inwardIssue: { key: inward.key, fields: { status: inward.fields.status } } });
+      inward.fields.issuelinks.push({ id, type, outwardIssue: { key: outward.key, fields: { status: outward.fields.status } } });
+      return { status: 201, body: '' };
+    }
+    m = path.match(/^\/rest\/api\/3\/issueLink\/(\d+)$/);
+    if (m && method === 'DELETE') {
+      for (const i of created) i.fields.issuelinks = i.fields.issuelinks.filter((l: any) => l.id !== m![1]);
+      return { status: 204, body: '' };
+    }
+    m = path.match(/^\/rest\/api\/3\/issue\/(EMPTY-\d+)\?fields=issuelinks$/);
+    if (m) return { status: 200, body: { key: m[1], fields: { issuelinks: issueByKey(m[1]).fields.issuelinks } } };
+    if (path.startsWith('/rest/api/3/search/jql')) {
+      const id = String(body.jql.match(/fixVersion = (\d+)/)?.[1]);
+      if (versions.some((v) => v.id === id)) return { status: 200, body: { issues: created.filter((i) => i.fixVersion === id) } };
+    }
+    return inner(path, init);
+  };
+  const emptyContext = { cloudId: 'cloud-1', extension: { project: { key: 'EMPTY' } } };
+  try {
+    const before = await call('analyse', {}, emptyContext);
+    assert.match(before.error, /No release found in EMPTY/);
+
+    admin = false;
+    assert.equal((await call('sampleStatus', {}, emptyContext)).canCreate, false);
+    assert.match((await call('createSampleRelease', {}, emptyContext)).error, /Only project admins/);
+    assert.equal(created.length, 0, 'non-admins create nothing');
+    admin = true;
+
+    const status = await call('sampleStatus', {}, emptyContext);
+    assert.deepEqual([status.canCreate, status.name, status.issues], [true, '2.4 Spring Menu', 10]);
+    const seeded = await call('createSampleRelease', {}, emptyContext);
+    assert.equal(seeded.created, true);
+    assert.equal(seeded.issueKeys.length, 10);
+    assert.deepEqual(seeded.warnings, []);
+    assert.equal(created.filter((i) => i.fields.status.statusCategory.key === 'done').length, 7);
+    assert.equal(created.find((i) => i.fields.summary.startsWith('API: payment')).fields.assignee, null);
+
+    const after = await call('analyse', { versionId: seeded.versionId }, emptyContext);
+    assert.equal(after.report.version.name, '2.4 Spring Menu');
+    assert.equal(after.report.verdict, 'hold');
+    const blockers = after.report.checks.find((c: any) => c.id === 'blockers');
+    assert.equal(blockers.level, 'fail');
+    assert.deepEqual(blockers.issueKeys, ['EMPTY-6'], 'gift cards story is blocked by the API task');
+    assert.match(after.notes.markdown, /Gift cards|Online ordering/);
+
+    // A second click does not make a second copy.
+    const again = await call('createSampleRelease', {}, emptyContext);
+    assert.equal(again.created, false);
+    assert.equal(versions.length, 1);
+    assert.equal(created.length, 10);
+  } finally {
+    (globalThis as any).__fake.jira = inner;
+    admin = true;
+  }
+});
