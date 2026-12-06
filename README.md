@@ -19,6 +19,7 @@ Every team has the same Thursday ritual: someone opens the release, scrolls, and
 | Blocked work | An open issue is blocked by another open issue (Jira "is blocked by" links) |
 | High priority work still open | Highest, High, Critical or Blocker issues are not done |
 | Schedule | The release date has passed with open work, or is 3 days out and under 80% done |
+| Code merged | Done issues whose linked pull requests are all still open or draft (Teamwork Graph; skipped when no source code tool is connected) |
 | Open bugs | Bugs tagged to the release are still open |
 | Owners | Open issues have no assignee |
 | Stale work | Open issues have not moved in 14 days |
@@ -38,6 +39,7 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 - `jira:issuePanel` in UI Kit (`src/frontend/issue.tsx`): on any issue, see the release verdict and whether this issue is holding it up
 - `rovo:agent` with three actions: Check release readiness, Draft release notes, and Publish release notes to Confluence
 - Jira and Confluence REST APIs through `@forge/api` as the signed in user, so everyone sees only what they already can. Scopes: `read:jira-work`, `storage:app`, `read:space:confluence`, `write:page:confluence`
+- Teamwork Graph (Preview) through `requestTeamworkGraph` and the curated `jiraWorkItemLinkedExternalPullRequests` query, batched with GraphQL aliases, scopes `read:graph:issue:jira` and `read:graph:pull-request:external`. If the graph returns nothing, the check is skipped instead of guessed.
 - Forge key value storage keeps one score snapshot per release per day, so the page and the agent can show the trend ("Up 34 points since Dec 3")
 - No external egress and no outside servers: it runs entirely on Atlassian
 
