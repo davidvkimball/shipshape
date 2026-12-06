@@ -9,16 +9,18 @@ modules:
   rovo:agent:
     - key: shipshape-agent
       name: Shipshape
-      description: Tells you if a Jira release is ready to ship, what is in the way, and drafts customer friendly release notes.
+      description: Tells you if a Jira release is ready to ship, what is in the way, drafts customer friendly release notes, and publishes them to Confluence.
       prompt: resource:agent-prompt;prompt.txt
       conversationStarters:
         - Is our next release ready to ship?
         - What is blocking the release?
         - Write release notes for the next release
         - Give me a go or no-go summary for standup
+        - Publish the release notes to Confluence
       actions:
         - check-release-readiness
         - draft-release-notes
+        - publish-release-notes
   action:
     - key: check-release-readiness
       name: Check release readiness
@@ -52,6 +54,37 @@ modules:
           type: string
           required: false
           description: The fix version name. Leave empty to use the next unreleased version.
+    - key: publish-release-notes
+      name: Publish release notes to Confluence
+      function: fn-publish-notes
+      actionVerb: CREATE
+      description: Creates a Confluence page with release notes in the given space. Pass the final customer friendly markdown if you rewrote the draft; otherwise the draft from the Jira release is used.
+      inputs:
+        spaceKey:
+          title: Confluence space key
+          type: string
+          required: true
+          description: The key of the Confluence space to publish to, for example ENG.
+        markdown:
+          title: Release notes markdown
+          type: string
+          required: false
+          description: The release notes to publish, as markdown with a single "# Title" line first. Leave empty to publish the draft for the release.
+        title:
+          title: Page title
+          type: string
+          required: false
+          description: Page title. Defaults to the first heading of the notes.
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, used only when markdown is empty.
+        version:
+          title: Release
+          type: string
+          required: false
+          description: The fix version name, used only when markdown is empty.
   function:
     - key: resolver
       handler: index.handler
@@ -59,6 +92,8 @@ modules:
       handler: index.checkReadiness
     - key: fn-draft-release-notes
       handler: index.draftReleaseNotes
+    - key: fn-publish-notes
+      handler: index.publishReleaseNotes
 resources:
   - key: main
     path: src/frontend/index.tsx
@@ -68,6 +103,8 @@ permissions:
   scopes:
     - read:jira-work
     - storage:app
+    - read:space:confluence
+    - write:page:confluence
 app:
   runtime:
     name: nodejs22.x

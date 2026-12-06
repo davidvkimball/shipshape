@@ -27,13 +27,13 @@ Every check is a plain rule with the issue keys attached, so the score is never 
 
 ## Release notes
 
-Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` or `API:` and verbs like "Fix:" are cleaned up. Issues labelled `internal`, `chore`, `tech-debt` or `no-release-notes`, and sub-tasks, are left out. The Rovo agent rewrites the draft for customers and keeps every issue key so the team can trace it.
+Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` or `API:` and verbs like "Fix:" are cleaned up. Issues labelled `internal`, `chore`, `tech-debt` or `no-release-notes`, and sub-tasks, are left out. The Rovo agent rewrites the draft for customers and keeps every issue key so the team can trace it. Say "publish it to ENG" and it creates the Confluence page. Markdown is escaped and converted to Confluence storage format, so nothing raw gets through.
 
 ## Built on Forge
 
 - `jira:projectPage` in UI Kit (`src/frontend/index.tsx`)
-- `rovo:agent` with two actions: Check release readiness and Draft release notes
-- Jira REST API through `@forge/api` as the signed in user, scopes `read:jira-work` and `storage:app`
+- `rovo:agent` with three actions: Check release readiness, Draft release notes, and Publish release notes to Confluence
+- Jira and Confluence REST APIs through `@forge/api` as the signed in user, so everyone sees only what they already can. Scopes: `read:jira-work`, `storage:app`, `read:space:confluence`, `write:page:confluence`
 - Forge key value storage keeps one score snapshot per release per day, so the page and the agent can show the trend ("Up 34 points since Dec 3")
 - No external egress and no outside servers: it runs entirely on Atlassian
 

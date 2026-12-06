@@ -5,6 +5,8 @@ import { scoreRelease } from './core/readiness';
 import { trendOf } from './core/history';
 import { getReleaseIssues, getVersions } from './jira';
 import { recordSnapshot } from './history-store';
+import { createPage } from './confluence';
+import { markdownToStorage, titleFrom, withoutTitle } from './core/storage-format';
 
 async function analyse(projectKey: string, versionQuery?: string) {
   const versions = await getVersions(projectKey);
@@ -65,4 +67,34 @@ export async function draftReleaseNotes(payload: ActionPayload) {
   const result = await analyse(projectKey, payload.version);
   if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
   return { release: result.report.version.name, markdown: result.notes.markdown, skippedIssueKeys: result.notes.skipped };
+}
+
+interface PublishPayload extends ActionPayload {
+  spaceKey?: string;
+  markdown?: string;
+  title?: string;
+}
+
+export async function publishReleaseNotes(payload: PublishPayload) {
+  const spaceKey = payload.spaceKey?.trim().toUpperCase();
+  if (!spaceKey) return { error: 'Ask the user which Confluence space key to publish to (for example ENG).' };
+
+  let markdown = payload.markdown?.trim();
+  let fallbackTitle = 'Release notes';
+  if (!markdown) {
+    const projectKey = projectFrom(payload);
+    if (!projectKey) return { error: 'Ask the user which Jira project the release is in, or pass the notes as markdown.' };
+    const result = await analyse(projectKey, payload.version);
+    if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
+    markdown = result.notes.markdown;
+    fallbackTitle = result.notes.title;
+  }
+
+  const title = payload.title?.trim() || titleFrom(markdown, fallbackTitle);
+  try {
+    const page = await createPage(spaceKey, title, markdownToStorage(withoutTitle(markdown)));
+    return { published: true, title: page.title, url: page.url };
+  } catch (e) {
+    return { published: false, error: e instanceof Error ? e.message : String(e) };
+  }
 }
