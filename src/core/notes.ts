@@ -32,10 +32,8 @@ export function cleanSummary(summary: string, isFix: boolean): string {
   s = s.replace(/\s+/g, ' ').replace(/[.\s]+$/, '');
   if (!s) return summary.trim();
   s = s.charAt(0).toUpperCase() + s.slice(1);
-  if (!isFix) return s;
-  // Keep acronyms like "API" or "SSO" intact.
-  const keepCase = s.length > 1 && s.charAt(1) !== s.charAt(1).toLowerCase();
-  return `Fixed: ${keepCase ? s : s.charAt(0).toLowerCase() + s.slice(1)}`;
+  // Fixes already sit under a "Fixed" heading, so no "Fixed:" prefix here.
+  return s;
 }
 
 export function buildReleaseNotes(version: ReleaseVersion, issues: ReleaseIssue[], skipLabels: Iterable<string> = SKIP_LABELS): ReleaseNotes {

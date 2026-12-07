@@ -84,7 +84,7 @@ test('stories without acceptance criteria are listed', () => {
 });
 
 test('cleanSummary strips tags and fix verbs', () => {
-  assert.equal(cleanSummary('[FE] Fix: login crash on Safari.', true), 'Fixed: login crash on Safari');
+  assert.equal(cleanSummary('[FE] Fix: login crash on Safari.', true), 'Login crash on Safari');
   assert.equal(cleanSummary('API: add CSV export to reports', false), 'Add CSV export to reports');
   assert.equal(cleanSummary('(ui) dark mode toggle', false), 'Dark mode toggle');
 });
@@ -100,7 +100,7 @@ test('release notes group done issues and skip internal work', () => {
   assert.deepEqual(notes.sections.map((s) => s.title), ['New', 'Improved', 'Fixed']);
   assert.deepEqual(notes.skipped, ['S-4']);
   assert.match(notes.markdown, /- Export invoices as PDF \(S-1\)/);
-  assert.match(notes.markdown, /- Fixed: totals rounding \(S-2\)/);
+  assert.match(notes.markdown, /- Totals rounding \(S-2\)/);
   assert.doesNotMatch(notes.markdown, /S-5/);
 });
 
@@ -215,16 +215,16 @@ test('inline defaults in core match DEFAULT_CONFIG', async () => {
 });
 
 test('cleanSummary leaves real words and acronyms alone', () => {
-  assert.equal(cleanSummary('Fixture loading slow', true), 'Fixed: fixture loading slow');
-  assert.equal(cleanSummary('Resolver crashes on save', true), 'Fixed: resolver crashes on save');
-  assert.equal(cleanSummary('Bugs in CSV export', true), 'Fixed: bugs in CSV export');
-  assert.equal(cleanSummary('Fixed-price orders round wrong', true), 'Fixed: fixed-price orders round wrong');
+  assert.equal(cleanSummary('Fixture loading slow', true), 'Fixture loading slow');
+  assert.equal(cleanSummary('Resolver crashes on save', true), 'Resolver crashes on save');
+  assert.equal(cleanSummary('Bugs in CSV export', true), 'Bugs in CSV export');
+  assert.equal(cleanSummary('Fixed-price orders round wrong', true), 'Fixed-price orders round wrong');
   assert.equal(cleanSummary('HTTPS-only cookies', false), 'HTTPS-only cookies');
   assert.equal(cleanSummary('CSV-export adds header', false), 'CSV-export adds header');
-  assert.equal(cleanSummary('[BE] API returns 500', true), 'Fixed: API returns 500');
-  assert.equal(cleanSummary('SSO login loops', true), 'Fixed: SSO login loops');
+  assert.equal(cleanSummary('[BE] API returns 500', true), 'API returns 500');
+  assert.equal(cleanSummary('SSO login loops', true), 'SSO login loops');
   assert.equal(cleanSummary('UI - dark mode', false), 'Dark mode');
-  assert.equal(cleanSummary('Bugfix: totals', true), 'Fixed: totals');
+  assert.equal(cleanSummary('Bugfix: totals', true), 'Totals');
 });
 
 test('schedule wording for released, today and past due but done', () => {

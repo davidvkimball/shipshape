@@ -118,7 +118,7 @@ test('project page: analyse scores the next release with every check wired', asy
   const ids = r.report.checks.filter((c: any) => c.level !== 'pass').map((c: any) => c.id);
   for (const id of ['blockers', 'urgent-open', 'unmerged', 'unassigned', 'stale', 'acceptance', 'unfinished']) assert.ok(ids.includes(id), `missing ${id}`);
   assert.deepEqual(r.report.checks.find((c: any) => c.id === 'unmerged').issueKeys, ['SHIP-1']);
-  assert.match(r.notes.markdown, /Fixed: <b>totals<\/b> rounding \(SHIP-4\)/);
+  assert.match(r.notes.markdown, /- <b>totals<\/b> rounding \(SHIP-4\)/);
   assert.equal(r.history.length, 1);
   const again = await call('analyse');
   assert.equal(again.history.length, 1, 'one snapshot per day');
