@@ -107,7 +107,7 @@ test('code merged check is skipped when the graph has no pull requests', async (
   const code = r.report.checks.find((c: any) => c.id === 'unmerged');
   assert.equal(code.level, 'skip');
   assert.equal(code.penalty, 0);
-  assert.match(code.detail, /Connect GitHub or Bitbucket/);
+  assert.match(code.detail, /GitHub or Bitbucket/);
   assert.equal(r.report.checks.at(-1).id, 'unmerged', 'skipped checks sort last');
   assert.doesNotMatch(r.report.headline, /Skipped/);
   graphMode = 'prs';
@@ -345,25 +345,42 @@ test('sample release: copes with no priority on the create screen and missing is
   }
 });
 
-test('nudge: previews first, posts only after confirmed "yes", reports failures per issue', async () => {
+test('nudge: a preview stores the plan; only its one-time token posts it, once', async () => {
   const ctx = { context: { cloudId: 'cloud-1', jira: { projectKey: 'SHIP' } } };
-  const preview = await be.nudgeReleaseRisks(ctx);
+  const preview = await be.nudgeReleaseRisks(ctx, { accountId: 'u1' });
   assert.equal(comments.length, 0, 'a preview writes nothing');
-  assert.ok(preview.needsConfirmation);
+  assert.ok(preview.confirmationToken && preview.needsConfirmation);
   const keys = preview.preview.map((n: any) => n.key);
   // SHIP-2 is blocked, high priority and unowned; SHIP-1 is done with an open pull request; SHIP-3 is stale.
   assert.deepEqual([...keys].sort(), ['SHIP-1', 'SHIP-2', 'SHIP-3']);
   const ship2 = preview.preview.find((n: any) => n.key === 'SHIP-2').text;
   assert.match(ship2, /^Shipshape release check for 2\.4 \(score \d+\/100\): it is blocked/);
   assert.match(ship2, /nobody is assigned/);
-  assert.equal((await be.nudgeReleaseRisks({ ...ctx, confirmed: 'no' })).posted, undefined, 'anything but yes is a preview');
+  // Old-style or invented consent never posts.
+  assert.equal((await be.nudgeReleaseRisks({ ...ctx, confirmed: 'yes' }, { accountId: 'u1' })).posted, undefined);
+  assert.match((await be.nudgeReleaseRisks({ ...ctx, confirmationToken: 'made-up' }, { accountId: 'u1' })).error, /expired/);
+  assert.match((await be.nudgeReleaseRisks({ confirmationToken: preview.confirmationToken }, { accountId: 'someone-else' })).error, /another user/);
+  assert.equal(comments.length, 0);
 
   commentFailsFor = 'SHIP-3';
-  const r = await be.nudgeReleaseRisks({ ...ctx, confirmed: 'yes' });
+  const r = await be.nudgeReleaseRisks({ confirmationToken: preview.confirmationToken }, { accountId: 'u1' });
   commentFailsFor = '';
   assert.deepEqual([...r.posted].sort(), ['SHIP-1', 'SHIP-2']);
   assert.equal(r.failed[0].key, 'SHIP-3');
   assert.match(r.failed[0].error, /403/);
-  assert.deepEqual(comments.map((c) => c.key).sort(), ['SHIP-1', 'SHIP-2']);
+  // The posted text is exactly what the user saw.
+  assert.equal(comments.find((c) => c.key === 'SHIP-2')!.text, ship2);
+  // Saying yes twice posts nothing more.
+  const again = await be.nudgeReleaseRisks({ confirmationToken: preview.confirmationToken }, { accountId: 'u1' });
+  assert.match(again.error, /already posted/);
+  assert.equal(comments.length, 2);
   comments.length = 0;
+});
+
+test('agent output lists a skipped check under notChecked, not as a risk', async () => {
+  graphMode = 'empty';
+  const r = await be.checkReadiness({ context: { cloudId: 'cloud-1', jira: { projectKey: 'SHIP' } } });
+  graphMode = 'prs';
+  assert.ok(r.checks.every((c: any) => c.level !== 'skip'));
+  assert.equal(r.notChecked[0].title, 'Code merged');
 });

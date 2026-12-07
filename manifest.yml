@@ -106,7 +106,7 @@ modules:
       name: Nudge the issues holding the release back
       function: fn-nudge-risks
       actionVerb: CREATE
-      description: Comments on up to 10 issues holding a release back (blocked, unowned, stale, urgent and open, or done with an open pull request). Call without confirmed for a preview; call again with confirmed "yes" only after the user agrees.
+      description: Comments on up to 10 issues holding a release back (blocked, unowned, stale, urgent and open, or done with an open pull request). First call returns a preview and a token; posting needs that token, after the user agrees.
       inputs:
         projectKey:
           title: Project key
@@ -118,11 +118,11 @@ modules:
           type: string
           required: false
           description: The fix version name. Leave empty to use the next unreleased version.
-        confirmed:
-          title: Confirmed
+        confirmationToken:
+          title: Confirmation token
           type: string
           required: false
-          description: Leave empty for a preview. Set to "yes" only after the user has seen the preview and agreed to post the comments.
+          description: Leave empty for a preview. Pass the confirmationToken from the preview only after the user has read it and agreed to post.
   function:
     - key: resolver
       handler: index.handler

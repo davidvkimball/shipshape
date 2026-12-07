@@ -8,8 +8,11 @@ export function issueUrl(key: string): string | undefined {
 }
 
 /** A Jira issue search listing exactly these issues, or undefined when none are valid. */
+export const MAX_SEARCH_KEYS = 50;
+
+/** Undefined above MAX_SEARCH_KEYS keys, so the URL stays well under request-line limits. */
 export function searchUrl(keys: string[]): string | undefined {
   const valid = [...new Set(keys.filter((k) => KEY.test(k)))];
-  if (valid.length === 0) return undefined;
+  if (valid.length === 0 || valid.length > MAX_SEARCH_KEYS) return undefined;
   return `/issues/?jql=${encodeURIComponent(`key in (${valid.join(', ')}) ORDER BY priority DESC`)}`;
 }

@@ -167,7 +167,8 @@ export async function checkReadiness(payload: ActionPayload, context?: { cloudId
     headline: report.headline,
     trend: result.trend?.summary ?? 'First check for this release, no trend yet.',
     totals: report.totals,
-    checks: report.checks.map(({ title, level, detail, issueKeys }) => ({ title, level, detail, issueKeys })),
+    checks: report.checks.filter((c) => c.level !== 'skip').map(({ title, level, detail, issueKeys }) => ({ title, level, detail, issueKeys })),
+    notChecked: report.checks.filter((c) => c.level === 'skip').map(({ title, detail }) => ({ title, detail })),
   };
 }
 
@@ -212,15 +213,47 @@ export async function publishReleaseNotes(payload: PublishPayload, context?: { c
 }
 
 interface NudgePayload extends ActionPayload {
-  /** "yes" only after the user has seen the preview and agreed. */
-  confirmed?: string | boolean;
+  /** The confirmationToken from the preview, passed only after the user has read it and agreed. */
+  confirmationToken?: string;
 }
 
+interface StoredNudges {
+  accountId?: string;
+  release: string;
+  nudges: { key: string; text: string }[];
+  until: number;
+}
+
+const NUDGE_TTL_MS = 15 * 60_000;
+const nudgeKey = (token: string) => `nudge-preview:${token}`;
+const newToken = () => (globalThis.crypto?.randomUUID?.() ?? `${Math.random().toString(36).slice(2)}${Date.now().toString(36)}`).replace(/[^\w-]/g, '');
+
 /**
- * Comments on the issues holding a release back. Without confirmed it only returns the preview,
- * so the agent shows the user exactly what will be posted before anything is written.
+ * Comments on the issues holding a release back, in two calls. The first only builds a preview and
+ * stores exactly those comments under a one-time token. The second, with that token, posts the
+ * stored comments (never a fresh plan) and spends the token first, so a repeated yes posts nothing.
  */
-export async function nudgeReleaseRisks(payload: NudgePayload, context?: { cloudId?: string }) {
+export async function nudgeReleaseRisks(payload: NudgePayload, context?: { cloudId?: string; accountId?: string }) {
+  const token = payload.confirmationToken?.trim();
+  if (token) {
+    const key = nudgeKey(token);
+    const stored = (await kvs.get(key)) as StoredNudges | undefined;
+    if (!stored || stored.until < Date.now()) return { error: 'That preview has expired or was already posted. Run the nudge again for a fresh preview and ask the user again.' };
+    if (stored.accountId && context?.accountId && stored.accountId !== context.accountId) return { error: 'That preview belongs to another user. Run the nudge again for a fresh preview.' };
+    await kvs.delete(key);
+    const posted: string[] = [];
+    const failed: { key: string; error: string }[] = [];
+    for (const n of stored.nudges) {
+      try {
+        await addComment(n.key, n.text);
+        posted.push(n.key);
+      } catch (e) {
+        failed.push({ key: n.key, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+      }
+    }
+    return { release: stored.release, posted, failed };
+  }
+
   const projectKey = projectFrom(payload);
   if (!projectKey) return { error: 'Ask the user which Jira project key to use (for example SHIP).' };
   const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId);
@@ -228,19 +261,13 @@ export async function nudgeReleaseRisks(payload: NudgePayload, context?: { cloud
   const { nudges, more } = planNudges(result.report);
   const release = result.report.version.name;
   if (nudges.length === 0) return { release, posted: [], message: 'Nothing to nudge: no issue is blocked, unowned, stale, unmerged or high priority and open.' };
-  const confirmed = payload.confirmed === true || String(payload.confirmed ?? '').trim().toLowerCase() === 'yes';
-  if (!confirmed) {
-    return { release, preview: nudges, notIncluded: more, needsConfirmation: 'Show the user these comments and ask before posting. Call again with confirmed "yes" only if they agree.' };
-  }
-  const posted: string[] = [];
-  const failed: { key: string; error: string }[] = [];
-  for (const n of nudges) {
-    try {
-      await addComment(n.key, n.text);
-      posted.push(n.key);
-    } catch (e) {
-      failed.push({ key: n.key, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
-    }
-  }
-  return { release, posted, failed, notIncluded: more };
+  const confirmationToken = newToken();
+  await kvs.set(nudgeKey(confirmationToken), { accountId: context?.accountId, release, nudges, until: Date.now() + NUDGE_TTL_MS } satisfies StoredNudges);
+  return {
+    release,
+    preview: nudges,
+    notIncluded: more,
+    confirmationToken,
+    needsConfirmation: 'Nothing is posted yet. Show the user every comment above and ask. Only if they agree, call again with this confirmationToken. It works once and expires in 15 minutes.',
+  };
 }

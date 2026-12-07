@@ -34,7 +34,7 @@ export interface ReadinessOptions {
 /** Why the code merged check could not run, in words a release manager can act on. */
 export function codeCheckSkipReason(issues: ReleaseIssue[]): string {
   if (!issues.some((i) => i.statusCategory === 'done')) return 'Skipped until an issue in this release is done.';
-  return 'Skipped: no pull requests are linked to the done issues. Connect GitHub or Bitbucket to Jira (and let an admin allow the Teamwork Graph permissions) to check that done work is merged.';
+  return 'Skipped: no pull request data came back from the Teamwork Graph. If GitHub or Bitbucket is not connected to Jira, connect it (and let an admin allow the Teamwork Graph permissions) to check that done work is merged; if it is, try again later.';
 }
 
 export function unmergedDoneIssues(issues: ReleaseIssue[], pullRequests: Map<string, string[]>): string[] {

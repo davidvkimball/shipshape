@@ -262,7 +262,7 @@ test('code check skip reason depends on whether anything is done', async () => {
   const { codeCheckSkipReason } = await import('../src/core/readiness.ts');
   const base = { summary: 's', type: 'Story', status: 'x', priority: 'Medium', assignee: null, updated: new Date().toISOString(), descriptionText: '', labels: [], openBlockers: [] };
   assert.match(codeCheckSkipReason([{ ...base, key: 'A-1', statusCategory: 'new' }]), /until an issue/);
-  assert.match(codeCheckSkipReason([{ ...base, key: 'A-1', statusCategory: 'done' }]), /no pull requests are linked/);
+  assert.match(codeCheckSkipReason([{ ...base, key: 'A-1', statusCategory: 'done' }]), /no pull request data came back/);
 });
 
 test('issue links are relative, encoded and only for real issue keys', async () => {
@@ -285,4 +285,11 @@ test('nudge plan: only actionable checks, one comment per issue, capped at 10', 
   assert.match(plan.nudges[0].text, /nobody is assigned/);
   const fine = planNudges(scoreRelease(version, [mk(1, { assignee: 'Ana', statusCategory: 'done' })]));
   assert.equal(fine.nudges.length, 0);
+});
+
+test('search link is left out for very long key lists', async () => {
+  const { searchUrl, MAX_SEARCH_KEYS } = await import('../src/core/links.ts');
+  const keys = Array.from({ length: MAX_SEARCH_KEYS + 1 }, (_, i) => `SHIP-${i + 1}`);
+  assert.equal(searchUrl(keys), undefined);
+  assert.ok(searchUrl(keys.slice(0, MAX_SEARCH_KEYS)));
 });
