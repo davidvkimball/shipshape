@@ -369,6 +369,7 @@ function App() {
             </TabPanel>
             <TabPanel>
               <Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}>
+                <Stack space="space.100">
                 {(result?.history?.length ?? 0) < 2 ? (
                   <Text>Shipshape saves one snapshot per day each time this release is checked. Come back tomorrow to see the trend.</Text>
                 ) : (
@@ -381,6 +382,10 @@ function App() {
                     colorAccessor="series"
                   />
                 )}
+                {result?.history?.some((h) => h.sample) && (
+                  <Text size="small">{`Sample data before ${result.history.find((h) => !h.sample)?.date ?? 'today'}: added with the sample release so the chart has a shape. Real checks are saved once a day from then on.`}</Text>
+                )}
+                </Stack>
               </Box>
             </TabPanel>
           </Tabs>

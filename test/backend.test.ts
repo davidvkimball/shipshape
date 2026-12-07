@@ -316,6 +316,11 @@ test('empty project: admins can create the sample release, then it scores like a
     const blockers = after.report.checks.find((c: any) => c.id === 'blockers');
     assert.equal(blockers.level, 'fail');
     assert.deepEqual(blockers.issueKeys, ['EMPTY-6'], 'gift cards story is blocked by the API task');
+    // The History tab is not empty on a new site: labelled sample days, then today's real check.
+    assert.equal(after.history.length, 5);
+    assert.deepEqual(after.history.map((h: any) => Boolean(h.sample)), [true, true, true, true, false]);
+    assert.match(after.trend.summary, /counting sample days/);
+    assert.equal(after.trend.fromSample, true);
 
     // A second click does not make a second copy.
     const again = await call('createSampleRelease', {}, emptyContext);

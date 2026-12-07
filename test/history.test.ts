@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addSnapshot, trendOf, MAX_SNAPSHOTS, type Snapshot } from '../src/core/history.ts';
+import { addSnapshot, sampleHistory, trendOf, MAX_SNAPSHOTS, type Snapshot } from '../src/core/history.ts';
 import type { ReadinessReport } from '../src/core/types.ts';
 
 function report(at: string, score: number): ReadinessReport {
@@ -39,4 +39,17 @@ test('trend reads up, down and flat', () => {
   assert.equal(trendOf(up)!.summary, 'Up 34 points since Dec 3 (38 to 72).');
   assert.equal(trendOf([...up].reverse().map((s, i) => ({ ...s, date: up[i].date })))!.change, -34);
   assert.match(trendOf([up[0], { ...up[1], score: 38 }])!.summary, /^Flat at 38 since Dec 3/);
+});
+
+test('sample history: four earlier days, marked sample, replaced by a real check on the same day', () => {
+  const sample = sampleHistory(new Date('2026-12-06T20:00:00Z'), 10);
+  assert.deepEqual(sample.map((h) => h.date), ['2026-12-02', '2026-12-03', '2026-12-04', '2026-12-05']);
+  assert.ok(sample.every((h) => h.sample && h.done <= h.issues));
+  let h = addSnapshot(sample, report('2026-12-06T09:00:00Z', 38));
+  assert.equal(h.length, 5);
+  assert.equal(h.at(-1)!.sample, undefined);
+  assert.match(trendOf(h)!.summary, /^Up 24 points since Dec 2 \(14 to 38\), counting sample days\.$/);
+  h = addSnapshot(h, report('2026-12-05T09:00:00Z', 30));
+  assert.equal(h.find((s) => s.date === '2026-12-05')!.sample, undefined, 'a real check replaces the sample day');
+  assert.equal(trendOf(addSnapshot([], report('2026-12-06T09:00:00Z', 1)).concat(addSnapshot([], report('2026-12-07T09:00:00Z', 5))))!.fromSample, false);
 });

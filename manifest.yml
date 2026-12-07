@@ -49,7 +49,7 @@ modules:
           title: Project key
           type: string
           required: false
-          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at.
+          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at, or else the one they last checked.
         version:
           title: Release
           type: string
@@ -65,7 +65,7 @@ modules:
           title: Project key
           type: string
           required: false
-          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at.
+          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at, or else the one they last checked.
         version:
           title: Release
           type: string
@@ -112,7 +112,7 @@ modules:
           title: Project key
           type: string
           required: false
-          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at.
+          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at, or else the one they last checked.
         version:
           title: Release
           type: string

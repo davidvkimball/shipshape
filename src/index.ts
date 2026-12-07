@@ -5,7 +5,7 @@ import { codeCheckSkipReason, issueRole, scoreRelease } from './core/readiness';
 import { trendOf } from './core/history';
 import { addComment, findRecentReleaseProject, getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
 import { planNudges } from './core/nudge';
-import { recordSnapshot } from './history-store';
+import { recordSnapshot, seedSampleHistory } from './history-store';
 import { getPullRequestStatuses } from './teamwork-graph';
 import { createPage } from './confluence';
 import { canAdminister, getConfig, saveConfig } from './config-store';
@@ -80,6 +80,8 @@ resolver.define('createSampleRelease', async ({ context }) => {
       onStep: (p) => kvs.set(key, { progress: p, done: false }),
     });
     await kvs.set(key, { progress: r.progress, done: r.done });
+    // A new site has no history, so the History tab would be empty: add labelled sample days.
+    if (r.done && r.versionId) await seedSampleHistory(projectKey, r.versionId, SAMPLE_ISSUES.length);
     const { progress: _omit, ...rest } = r;
     return rest;
   } catch (e) {
