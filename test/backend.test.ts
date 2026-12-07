@@ -578,5 +578,11 @@ test('scope cut: a preview moves nothing; only its one-time token moves the prev
   assert.match(again.error, /already applied/);
   assert.ok(!JSON.stringify(preview).includes('acc-sam'), 'no account ids in the preview');
   // The page never gets the scoring inputs.
-  assert.equal((await call('analyse')).inputs, undefined);
+  const page = await call('analyse');
+  assert.equal(page.inputs, undefined);
+  // The page shows the same cut as one read-only line, with names only.
+  assert.equal(page.cut.keys[0], 'SHIP-2');
+  assert.deepEqual(page.cut.highPriority, ['SHIP-2']);
+  assert.notEqual(page.cut.verdictAfter, page.report.verdict);
+  assert.equal(page.cut.target, undefined, 'no later release in the fake project');
 });

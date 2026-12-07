@@ -64,7 +64,7 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 
 ## Built on Forge
 
-- `jira:projectPage` in UI Kit (`src/frontend/index.tsx`)
+- `jira:projectPage` in UI Kit (`src/frontend/index.tsx`): verdict, fastest path, and when moving work out would give a better verdict, an "Or move work out" line naming the issues (read-only; the agent moves them after you approve)
 - `jira:projectSettingsPage` in UI Kit (`src/frontend/settings.tsx`): per project rules, saved in Forge storage, editable only by project admins (checked on the server)
 - `jira:issuePanel` in UI Kit (`src/frontend/issue.tsx`): on any issue, see the release verdict and whether this issue is holding it up
 - `rovo:agent` (works from global Rovo chat too: with no project named it uses the project the user last opened, or the one with the most recent unreleased work, and says which) with five actions: Check release readiness, Draft release notes, Publish release notes to Confluence, Nudge the issues holding the release back (a Jira comment on each, previewed first and posted only after the user says yes), and Plan a scope cut (which open issues to move to the next release so this one ships: it re-scores the release without each candidate with the same scorer the page uses, keeps the cuts that help most, never proposes Highest or Critical work or a blocker whose dependent work stays, flags High priority cuts, and moves issues only after the user approves the preview)

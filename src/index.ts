@@ -36,7 +36,13 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   const history = await recordSnapshot(projectKey, report);
   // Unreleased releases someone looks at get a daily snapshot from the scheduled check.
   if (!version.released) await trackRelease(projectKey, version.id);
-  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), pace: version.released ? undefined : paceOf(history, version.releaseDate), inputs: { issues, options }, changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
+  // The scope cut as one read-only line for the page (the agent action does the moving). Small budget: this runs on every page load.
+  const plan = version.released || report.verdict === 'ship' ? undefined : planCuts(scoreRelease, version, issues, options, 3000);
+  const target = plan?.improvesVerdict ? nextRelease(version, versions) : undefined;
+  const cut = plan?.improvesVerdict
+    ? { verdictAfter: plan.verdictAfter, scoreAfter: plan.scoreAfter, keys: plan.cuts.map((c) => c.key), highPriority: plan.cuts.filter((c) => c.highPriority).map((c) => c.key), ...(target ? { target: target.name } : {}) }
+    : undefined;
+  return { versions, report, ...(cut ? { cut } : {}), notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), pace: version.released ? undefined : paceOf(history, version.releaseDate), inputs: { issues, options }, changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
 }
 
 // ---- UI resolver (Jira project page) ----
