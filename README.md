@@ -8,6 +8,19 @@ Open any issue and the Release readiness panel tells you if that issue is holdin
 
 Ask the Shipshape agent in Rovo "Is our next release ready to ship?" and it answers in under 120 words, with three next steps that name who should act. Ask "What is the fastest way to get to Ship it?" and it lists the checks to fix in order, the points each is worth, and the score you reach. Ask it to nudge the owners and it previews a comment for each issue holding the release back, @mentioning the assignee, and posts only after you say yes.
 
+What it says about the sample release (from `pnpm demo`, which runs the same code offline):
+
+```text
+2.4 Spring Menu: HOLD 30/100
+Hold the release. 1 issue is still blocked by open work.
+[FIX  ] Blocked work: 1 issue is still blocked by open work. (SHIP-6)
+[FIX  ] High priority work still open: 2 high priority issues are not done yet. (SHIP-6, SHIP-7)
+[WATCH] Code merged: 1 issue is done in Jira, but the pull request is still open. (SHIP-4)
+[WATCH] Owners: 1 open issue has nobody assigned. (SHIP-7)
+...
+Fastest way to Almost: fix blocked work (SHIP-6, +15), then high priority work still open (SHIP-6, SHIP-7, +20), reaching 65.
+```
+
 ## For judges: try it in 5 minutes
 
 1. **Install** with the installation link from the Devpost submission (INSTALL-LINK-HERE) into Jira on your test site. For publishing release notes, also allow Confluence on the same site. Rovo must be on for the agent.

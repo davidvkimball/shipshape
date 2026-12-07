@@ -1,6 +1,6 @@
 // Offline preview: runs the real scoring and notes code on the sample release
 // and prints what the Jira page and the Rovo agent will see. No Jira needed.
-import { scoreRelease } from '../src/core/readiness.ts';
+import { fastestPath, pathSummary, scoreRelease } from '../src/core/readiness.ts';
 import { buildReleaseNotes } from '../src/core/notes.ts';
 import { planNudges } from '../src/core/nudge.ts';
 import type { ReleaseIssue } from '../src/core/types.ts';
@@ -41,6 +41,8 @@ console.log(`${report.totals.done}/${report.totals.issues} done, ${report.totals
 for (const c of report.checks) {
   console.log(`[${mark[c.level]}] ${c.title}: ${c.detail}${c.issueKeys.length ? ` (${c.issueKeys.join(', ')})` : ''}`);
 }
+const path = pathSummary(fastestPath(report));
+if (path) console.log(`\n${path}`);
 console.log(`\n${notes.markdown}`);
 
 // What the Rovo agent's nudge action would preview (nothing is posted here).
