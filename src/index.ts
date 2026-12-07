@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver';
 import { buildReleaseNotes } from './core/notes';
 import { pickVersion } from './core/map';
-import { codeCheckSkipReason, issueRole, scoreRelease } from './core/readiness';
+import { codeCheckSkipReason, fastestPath, issueRole, pathSummary, scoreRelease } from './core/readiness';
 import { trendOf } from './core/history';
 import { changesSince } from './core/history';
 import { addComment, findRecentReleaseProject, getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
@@ -34,7 +34,7 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   const history = await recordSnapshot(projectKey, report);
   // Unreleased releases someone looks at get a daily snapshot from the scheduled check.
   if (!version.released) await trackRelease(projectKey, version.id);
-  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), changes: changesSince(history, report), skipLabels: config.skipLabels };
+  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), changes: changesSince(history, report), path: pathSummary(fastestPath(report)), skipLabels: config.skipLabels };
 }
 
 // ---- UI resolver (Jira project page) ----
@@ -252,7 +252,10 @@ export async function checkReadiness(payload: ActionPayload, context?: ActionCon
     trend: result.trend?.summary ?? 'First check for this release, no trend yet.',
     sinceLastCheck: result.changes?.summary ?? 'No earlier check on another day to compare with.',
     totals: report.totals,
-    checks: report.checks.filter((c) => c.level !== 'skip').map(({ title, level, detail, issueKeys }) => ({ title, level, detail, issueKeys })),
+    checks: report.checks.filter((c) => c.level !== 'skip').map(({ title, level, detail, issueKeys, penalty }) => ({ title, level, detail, issueKeys, pointsAtStake: penalty })),
+    fastestPath: result.path ?? 'Every check that costs points already passes.',
+    // Owner, status and blockers of each flagged issue, so next steps can name who should act.
+    issues: Object.fromEntries(Object.entries(report.details ?? {}).map(([k, d]) => [k, { summary: d.summary, status: d.status, assignee: d.assignee ?? 'unassigned', priority: d.priority, ...(d.blockedBy.length ? { blockedBy: d.blockedBy } : {}), ...(report.blocking?.[k]?.length ? { blocks: report.blocking[k] } : {}) }])),
     notChecked: report.checks.filter((c) => c.level === 'skip').map(({ title, detail }) => ({ title, detail })),
   };
 }
@@ -306,7 +309,7 @@ interface NudgePayload extends ActionPayload {
 interface StoredNudges {
   accountId?: string;
   release: string;
-  nudges: { key: string; text: string }[];
+  nudges: { key: string; text: string; mention?: { accountId: string; name: string } }[];
   until: number;
 }
 
@@ -331,7 +334,7 @@ export async function nudgeReleaseRisks(payload: NudgePayload, context?: ActionC
     const failed: { key: string; error: string }[] = [];
     for (const n of stored.nudges) {
       try {
-        await addComment(n.key, n.text);
+        await addComment(n.key, n.text, n.mention);
         posted.push(n.key);
       } catch (e) {
         failed.push({ key: n.key, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
@@ -353,7 +356,8 @@ export async function nudgeReleaseRisks(payload: NudgePayload, context?: ActionC
     projectKey,
     ...(projectNote ? { projectNote } : {}),
     release,
-    preview: nudges,
+    // Shown to the user before anything is posted: who gets @mentioned, never their account id.
+    preview: nudges.map((n) => ({ key: n.key, text: n.mention ? `@${n.mention.name} ${n.text}` : n.text })),
     notIncluded: more,
     confirmationToken,
     needsConfirmation: 'Nothing is posted yet. Show the user every comment above and ask. Only if they agree, call again with this confirmationToken. It works once and expires in 15 minutes.',

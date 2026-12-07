@@ -1,6 +1,7 @@
 import type { ShipshapeConfig } from './config';
 import type {
   CheckLevel,
+  IssueDetail,
   CheckResult,
   ReadinessReport,
   ReleaseIssue,
@@ -230,10 +231,23 @@ export function scoreRelease(
   if (score < 60 || checks.find((c) => c.id === 'blockers')?.level === 'fail') verdict = 'hold';
   else if (score < 85 || hasFail) verdict = 'almost';
 
+  // Who and what is behind each flagged issue, so the agent can say who should act.
+  const flagged = new Set(checks.filter((c) => c.level === 'fail' || c.level === 'warn').flatMap((c) => c.issueKeys));
+  const blocking: Record<string, string[]> = {};
+  for (const i of open) for (const b of i.openBlockers) (blocking[b] ??= []).push(i.key);
+  for (const b of Object.keys(blocking)) flagged.add(b);
+  const details: Record<string, IssueDetail> = {};
+  for (const i of issues) {
+    if (!flagged.has(i.key) || Object.keys(details).length >= 40) continue;
+    details[i.key] = { summary: i.summary, status: i.status, assignee: i.assignee, assigneeId: i.assigneeId ?? null, priority: i.priority, blockedBy: i.openBlockers };
+  }
+
   return {
     version,
     score,
     verdict,
+    details,
+    blocking,
     headline: headline(verdict, checks),
     totals: {
       issues: issues.length,
@@ -258,6 +272,10 @@ export interface IssueRole {
   key: string;
   problems: { id: string; title: string; level: CheckLevel }[];
   summary: string;
+  /** Issues in the release this one is blocking. */
+  blocks: string[];
+  /** Open issues this one waits on. */
+  blockedBy: string[];
 }
 
 /** What one issue contributes to the release's problems, in plain words. */
@@ -266,9 +284,70 @@ export function issueRole(report: ReadinessReport, key: string): IssueRole {
     .filter((c) => c.level !== 'pass' && c.level !== 'skip' && c.id !== 'schedule' && c.id !== 'unfinished' && c.issueKeys.includes(key))
     .map(({ id, title, level }) => ({ id, title, level }));
   const name = report.version.name;
-  let summary: string;
-  if (problems.length === 0) summary = `This issue is not holding up ${name}.`;
-  else if (problems.some((p) => p.id === 'blockers')) summary = `This issue is blocked, and it is holding up ${name}.`;
-  else summary = `This issue is on the risk list for ${name}: ${problems.map((p) => p.title.toLowerCase()).join(', ')}.`;
-  return { key, problems, summary };
+  const blocks = report.blocking?.[key] ?? [];
+  const blockedBy = report.details?.[key]?.blockedBy ?? [];
+  if (blocks.length) problems.unshift({ id: 'blocking', title: 'Blocking other work', level: 'fail' });
+  const parts: string[] = [];
+  if (blockedBy.length && problems.some((p) => p.id === 'blockers')) parts.push(`This issue is blocked by ${blockedBy.join(', ')}, and it is holding up ${name}.`);
+  if (blocks.length) parts.push(`This issue blocks ${blocks.join(', ')} in ${name}; finishing it unblocks the release.`);
+  const rest = problems.filter((p) => p.id !== 'blockers' && p.id !== 'blocking');
+  if (rest.length) parts.push(`${parts.length ? 'Also on' : 'This issue is on'} the risk list for ${name}: ${rest.map((p) => p.title.toLowerCase()).join(', ')}.`);
+  const summary = parts.length ? parts.join(' ') : `This issue is not holding up ${name}.`;
+  return { key, problems, summary, blocks, blockedBy };
+}
+
+export interface PathStep {
+  title: string;
+  points: number;
+  issueKeys: string[];
+}
+
+export interface FastestPath {
+  /** The verdict the steps reach, if any. */
+  target: Verdict;
+  steps: PathStep[];
+  scoreAfter: number;
+}
+
+/** The verdict a set of remaining checks gives (same rule as scoreRelease). */
+function verdictOf(checks: CheckResult[]): { score: number; verdict: Verdict } {
+  const score = Math.max(0, 100 - checks.reduce((sum, c) => sum + c.penalty, 0));
+  if (score < 60 || checks.some((c) => c.id === 'blockers' && c.level === 'fail')) return { score, verdict: 'hold' };
+  if (score < 85 || checks.some((c) => c.level === 'fail')) return { score, verdict: 'almost' };
+  return { score, verdict: 'ship' };
+}
+
+/**
+ * The fewest checks to fix to reach the next verdict and Ship it: biggest points first,
+ * with a failing blocked-work check always first (it holds the release whatever the score).
+ */
+export function fastestPath(report: ReadinessReport): { nextVerdict?: FastestPath; shipIt?: FastestPath } {
+  const open = report.checks.filter((c) => (c.level === 'fail' || c.level === 'warn') && c.penalty > 0 || c.level === 'fail');
+  const order = [...open].sort((a, b) => Number(b.id === 'blockers' && b.level === 'fail') - Number(a.id === 'blockers' && a.level === 'fail') || b.penalty - a.penalty);
+  const rank: Record<Verdict, number> = { hold: 0, almost: 1, ship: 2 };
+  const start = rank[report.verdict];
+  let remaining = report.checks.filter((c) => c.level !== 'pass' && c.level !== 'skip');
+  const steps: PathStep[] = [];
+  const out: { nextVerdict?: FastestPath; shipIt?: FastestPath } = {};
+  for (const c of order) {
+    remaining = remaining.filter((r) => r.id !== c.id);
+    steps.push({ title: c.title, points: c.penalty, issueKeys: c.issueKeys });
+    const now = verdictOf(remaining);
+    if (!out.nextVerdict && rank[now.verdict] > start) out.nextVerdict = { target: now.verdict, steps: [...steps], scoreAfter: now.score };
+    if (now.verdict === 'ship') {
+      out.shipIt = { target: 'ship', steps: [...steps], scoreAfter: now.score };
+      break;
+    }
+  }
+  return out;
+}
+
+/** One line for people: "Fastest way to Almost: fix Blocked work (+30 points), reaching 62." */
+export function pathSummary(path: ReturnType<typeof fastestPath>): string | undefined {
+  const label: Record<Verdict, string> = { ship: 'Ship it', almost: 'Almost', hold: 'Hold' };
+  const line = (p: FastestPath) => `fix ${p.steps.map((s) => `${s.title.toLowerCase()} (${s.issueKeys.slice(0, 4).join(', ') || 'see the check'}${s.points ? `, +${s.points}` : ''})`).join(', then ')}, reaching ${p.scoreAfter}`;
+  const parts: string[] = [];
+  if (path.nextVerdict && path.nextVerdict.target !== 'ship') parts.push(`Fastest way to ${label[path.nextVerdict.target]}: ${line(path.nextVerdict)}.`);
+  if (path.shipIt) parts.push(`To Ship it: ${line(path.shipIt)}.`);
+  return parts.length ? parts.join(' ') : undefined;
 }

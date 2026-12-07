@@ -66,12 +66,16 @@ export async function getIssueFixVersions(issueKey: string): Promise<ReleaseVers
   return (issue.fields.fixVersions ?? []).map(mapVersion);
 }
 
-/** Adds a plain-text comment to an issue, as the user (needs write:jira-work). */
-export async function addComment(issueKey: string, text: string): Promise<void> {
+/** Adds a comment to an issue as the user (needs write:jira-work), @mentioning the assignee when given. */
+export async function addComment(issueKey: string, text: string, mention?: { accountId: string; name: string }): Promise<void> {
+  // An ADF mention notifies the assignee directly, not only the issue's watchers.
+  const content = mention
+    ? [{ type: 'mention', attrs: { id: mention.accountId, text: `@${mention.name}` } }, { type: 'text', text: ` ${text}` }]
+    : [{ type: 'text', text }];
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }),
+    body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] } }),
   });
   await json<unknown>(res);
 }

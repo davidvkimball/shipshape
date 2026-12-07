@@ -18,6 +18,8 @@ const ASK: Record<string, string> = {
 export interface Nudge {
   key: string;
   text: string;
+  /** The assignee, @mentioned at the start of the comment so they get notified. */
+  mention?: { accountId: string; name: string };
 }
 
 export function planNudges(report: ReadinessReport): { nudges: Nudge[]; more: number } {
@@ -29,7 +31,8 @@ export function planNudges(report: ReadinessReport): { nudges: Nudge[]; more: nu
   const nudges = keys.slice(0, MAX_NUDGES).map((key) => {
     const asks = report.checks.filter((c) => NUDGE_CHECKS.has(c.id) && c.level !== 'pass' && c.level !== 'skip' && c.issueKeys.includes(key)).map((c) => ASK[c.id]);
     const text = `Shipshape release check for ${report.version.name} (score ${report.score}/100): ${asks.join(' Also, ')} Posted from the Shipshape agent at a teammate's request.`;
-    return { key, text };
+    const d = report.details?.[key];
+    return d?.assigneeId && d.assignee ? { key, text, mention: { accountId: d.assigneeId, name: d.assignee } } : { key, text };
   });
   return { nudges, more: Math.max(0, keys.length - MAX_NUDGES) };
 }

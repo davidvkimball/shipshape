@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Inline, Lozenge, SectionMessage, Spinner, Stack, Strong, Text } from '@forge/react';
+import ForgeReconciler, { Inline, Link, Lozenge, SectionMessage, Spinner, Stack, Strong, Text } from '@forge/react';
+import { issueUrl } from '../core/links';
 import { invoke } from '@forge/bridge';
 import type { IssueRole } from '../core/readiness';
 import type { Verdict } from '../core/types';
@@ -19,6 +20,18 @@ const VERDICT: Record<Verdict, { label: string; appearance: 'success' | 'moved' 
   almost: { label: 'Almost', appearance: 'moved' },
   hold: { label: 'Hold', appearance: 'removed' },
 };
+
+function KeyLinks({ label, keys }: { label: string; keys: string[] }) {
+  return (
+    <Inline space="space.100" shouldWrap alignBlock="center">
+      <Text>{label}</Text>
+      {keys.map((k) => {
+        const url = issueUrl(k);
+        return url ? <Link key={k} href={url}>{k}</Link> : <Text key={k}>{k}</Text>;
+      })}
+    </Inline>
+  );
+}
 
 function IssuePanel() {
   const [result, setResult] = useState<IssueResult | null>(null);
@@ -58,6 +71,8 @@ function IssuePanel() {
           ))}
         </Inline>
       )}
+      {result.role.blockedBy.length > 0 && <KeyLinks label="Waiting on" keys={result.role.blockedBy} />}
+      {result.role.blocks.length > 0 && <KeyLinks label="Blocking" keys={result.role.blocks} />}
       <Text size="small">{result.headline}</Text>
     </Stack>
   );

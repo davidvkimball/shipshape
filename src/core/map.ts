@@ -9,7 +9,7 @@ export interface JiraIssue {
     issuetype?: { name?: string };
     status?: { name?: string; statusCategory?: { key?: string } };
     priority?: { name?: string } | null;
-    assignee?: { displayName?: string } | null;
+    assignee?: { displayName?: string; accountId?: string } | null;
     updated?: string;
     description?: unknown;
     labels?: string[];
@@ -68,6 +68,7 @@ export function mapIssue(issue: JiraIssue): ReleaseIssue {
     statusCategory: category(f.status?.statusCategory?.key),
     priority: f.priority?.name ?? 'Medium',
     assignee: f.assignee?.displayName ?? null,
+    assigneeId: f.assignee?.accountId ?? null,
     updated: f.updated ?? new Date(0).toISOString(),
     descriptionText: adfToText(f.description).trim(),
     labels: f.labels ?? [],

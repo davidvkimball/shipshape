@@ -175,9 +175,14 @@ test('issueRole explains one issue in the context of its release', async () => {
     { now: NOW },
   );
   assert.equal(issueRole(r, 'S-1').summary, 'This issue is not holding up 2.4.');
-  assert.match(issueRole(r, 'S-2').summary, /blocked, and it is holding up 2\.4/);
+  assert.match(issueRole(r, 'S-2').summary, /blocked by S-3, and it is holding up 2\.4/);
+  // The issue doing the blocking says so, even though no check lists it.
+  const s3 = issueRole(r, 'S-3');
+  assert.deepEqual(s3.blocks, ['S-2']);
+  assert.match(s3.summary, /^This issue blocks S-2 in 2\.4; finishing it unblocks the release\./);
+  assert.equal(s3.problems[0].id, 'blocking');
   assert.deepEqual(issueRole(r, 'S-2').problems.map((p) => p.id), ['blockers', 'urgent-open', 'unassigned']);
-  assert.equal(issueRole(r, 'S-3').summary, 'This issue is on the risk list for 2.4: open bugs.');
+  assert.equal(issueRole(r, 'S-3').summary, 'This issue blocks S-2 in 2.4; finishing it unblocks the release. Also on the risk list for 2.4: open bugs.');
 });
 
 test('config changes stale threshold, acceptance check and skipped labels', async () => {
@@ -292,4 +297,37 @@ test('search link is left out for very long key lists', async () => {
   const keys = Array.from({ length: MAX_SEARCH_KEYS + 1 }, (_, i) => `SHIP-${i + 1}`);
   assert.equal(searchUrl(keys), undefined);
   assert.ok(searchUrl(keys.slice(0, MAX_SEARCH_KEYS)));
+});
+
+test('fastest path: blocked work first (it holds the release at any score), then the biggest points', async () => {
+  const { fastestPath, pathSummary } = await import('../src/core/readiness.ts');
+  const r = scoreRelease(
+    version,
+    [
+      issue({ key: 'S-1' }),
+      issue({ key: 'S-2', priority: 'High', statusCategory: 'indeterminate', openBlockers: ['S-3'] }),
+      issue({ key: 'S-3', statusCategory: 'indeterminate' }),
+    ],
+    { now: NOW },
+  );
+  assert.equal(r.verdict, 'hold');
+  const path = fastestPath(r);
+  assert.equal(path.nextVerdict!.steps[0].title, 'Blocked work');
+  assert.notEqual(path.nextVerdict!.target, 'hold');
+  if (path.shipIt) assert.ok(path.shipIt.scoreAfter >= 85);
+  assert.match(pathSummary(path)!, /blocked work \(S-2, \+15\)/);
+  // Details carry owners and blockers for the agent; the blocker is listed even though no check names it.
+  assert.deepEqual(r.details!['S-2'].blockedBy, ['S-3']);
+  assert.deepEqual(r.blocking, { 'S-3': ['S-2'] });
+  assert.ok(r.details!['S-3']);
+  // A release with nothing to fix has no path.
+  assert.equal(pathSummary(fastestPath(scoreRelease(version, [issue({ key: 'S-1' })], { now: NOW }))), undefined);
+});
+
+test('nudges @mention the assignee when Jira gives an account id', async () => {
+  const { planNudges } = await import('../src/core/nudge.ts');
+  const r = scoreRelease(version, [issue({ key: 'S-1', priority: 'High', statusCategory: 'indeterminate', assignee: 'Ana', assigneeId: 'acc-1' }), issue({ key: 'S-2', priority: 'High', statusCategory: 'new', assignee: null })], { now: NOW });
+  const { nudges } = planNudges(r);
+  assert.deepEqual(nudges.find((n) => n.key === 'S-1')!.mention, { accountId: 'acc-1', name: 'Ana' });
+  assert.equal(nudges.find((n) => n.key === 'S-2')!.mention, undefined);
 });

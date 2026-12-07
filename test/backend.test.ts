@@ -17,14 +17,14 @@ const releaseDate = new Date(Date.now() + 10 * day).toISOString().slice(0, 10);
 const issues = [
   { id: '1', key: 'SHIP-1', fields: { summary: 'Export invoices as PDF', issuetype: { name: 'Story' }, status: { name: 'Done', statusCategory: { key: 'done' } }, priority: { name: 'High' }, assignee: { displayName: 'Ana' }, updated: iso(1), description: 'Acceptance criteria: a PDF downloads with every line item.', labels: [], issuelinks: [] } },
   { id: '2', key: 'SHIP-2', fields: { summary: 'Gift cards at checkout', issuetype: { name: 'Story' }, status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } }, priority: { name: 'High' }, assignee: null, updated: iso(2), description: 'tbd', labels: [], issuelinks: [{ type: { inward: 'is blocked by', outward: 'blocks' }, inwardIssue: { key: 'SHIP-3', fields: { status: { statusCategory: { key: 'indeterminate' } } } } }] } },
-  { id: '3', key: 'SHIP-3', fields: { summary: 'API: gift card endpoint', issuetype: { name: 'Task' }, status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } }, priority: { name: 'Medium' }, assignee: { displayName: 'Sam' }, updated: iso(20), description: 'Waiting on keys.', labels: [], issuelinks: [] } },
+  { id: '3', key: 'SHIP-3', fields: { summary: 'API: gift card endpoint', issuetype: { name: 'Task' }, status: { name: 'In Progress', statusCategory: { key: 'indeterminate' } }, priority: { name: 'Medium' }, assignee: { displayName: 'Sam', accountId: 'acc-sam' }, updated: iso(20), description: 'Waiting on keys.', labels: [], issuelinks: [] } },
   { id: '4', key: 'SHIP-4', fields: { summary: '[WEB] Fix: <b>totals</b> rounding', issuetype: { name: 'Bug' }, status: { name: 'Done', statusCategory: { key: 'done' } }, priority: { name: 'Medium' }, assignee: { displayName: 'Ana' }, updated: iso(1), description: '', labels: [], issuelinks: [] } },
 ];
 
 let admin = true;
 let createdPage: { title: string; body: { value: string } } | null = null;
 let graphMode: 'prs' | 'empty' = 'prs';
-const comments: { key: string; text: string }[] = [];
+const comments: { key: string; text: string; mention?: string }[] = [];
 let commentFailsFor = '';
 let recentProject = '';
 const g = globalThis as Record<string, unknown>;
@@ -34,7 +34,8 @@ g.__fake = {
     const comment = /^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/comment$/.exec(path);
     if (comment && init?.method === 'POST') {
       if (comment[1] === commentFailsFor) return { status: 403, body: { errorMessages: ['You do not have permission to comment.'] } };
-      comments.push({ key: comment[1], text: JSON.parse(init.body!).body.content[0].content[0].text });
+      const nodes = JSON.parse(init.body!).body.content[0].content;
+      comments.push({ key: comment[1], text: nodes.map((n: any) => n.text ?? n.attrs?.text ?? '').join(''), mention: nodes.find((n: any) => n.type === 'mention')?.attrs?.id });
       return { status: 201, body: { id: String(comments.length) } };
     }
     if (path.startsWith('/rest/api/3/project/SHIP/versions')) return { status: 200, body: [{ id: '10010', name: '2.4', releaseDate, released: false }, { id: '10001', name: '2.3', releaseDate: '2026-10-01', released: true }] };
@@ -122,7 +123,7 @@ test('code merged check is skipped when the graph has no pull requests', async (
 test('issue panel explains one issue', async () => {
   const r = await be.handler({ call: { functionKey: 'issueRole' }, context: { cloudId: 'cloud-1', extension: { issue: { key: 'SHIP-2' }, project: { key: 'SHIP' } } } });
   assert.equal(r.release, '2.4');
-  assert.match(r.role.summary, /blocked, and it is holding up 2\.4/);
+  assert.match(r.role.summary, /blocked by SHIP-3, and it is holding up 2\.4/);
 });
 
 test('settings: only admins save, and saved rules change the score', async () => {
@@ -162,6 +163,19 @@ test('Rovo action uses the Jira context project and returns a compact result', a
   assert.match(missing.error, /project key/, 'no project named, none remembered, nothing unreleased');
   const unknown = await be.checkReadiness({ projectKey: 'ship', version: '9.9' });
   assert.deepEqual(unknown.availableReleases, ['2.4', '2.3']);
+});
+
+test('agent gets owners, blockers, points at stake and the fastest path', async () => {
+  const r = await be.checkReadiness({ projectKey: 'SHIP' });
+  assert.deepEqual(r.issues['SHIP-2'].blockedBy, ['SHIP-3']);
+  assert.deepEqual(r.issues['SHIP-3'].blocks, ['SHIP-2']);
+  assert.equal(r.issues['SHIP-2'].assignee, 'unassigned');
+  assert.equal(r.issues['SHIP-3'].assignee, 'Sam');
+  assert.ok(!JSON.stringify(r).includes('acc-sam'), 'account ids stay out of the agent output');
+  assert.ok(r.checks.every((c: any) => typeof c.pointsAtStake === 'number'));
+  assert.match(r.fastestPath, /blocked work \(SHIP-2, \+15\)/);
+  const panel = await be.handler({ call: { functionKey: 'issueRole' }, context: { cloudId: 'cloud-1', extension: { issue: { key: 'SHIP-2' }, project: { key: 'SHIP' } } } });
+  assert.ok(panel);
 });
 
 test('global Rovo chat: no project in context falls back to the last checked, then the most recent release work', async () => {
@@ -489,6 +503,16 @@ test('nudge: a preview stores the plan; only its one-time token posts it, once',
   const again = await be.nudgeReleaseRisks({ confirmationToken: preview.confirmationToken }, { accountId: 'u1' });
   assert.match(again.error, /already posted/);
   assert.equal(comments.length, 2);
+  comments.length = 0;
+  // The assignee is @mentioned (so they are notified), shown by name in the preview, posted as an ADF mention.
+  const p2 = await be.nudgeReleaseRisks(ctx, { accountId: 'u1' });
+  assert.match(p2.preview.find((n: any) => n.key === 'SHIP-3').text, /^@Sam Shipshape release check/);
+  assert.ok(!JSON.stringify(p2).includes('acc-sam'));
+  await be.nudgeReleaseRisks({ confirmationToken: p2.confirmationToken }, { accountId: 'u1' });
+  const sam = comments.find((c) => c.key === 'SHIP-3')!;
+  assert.equal(sam.mention, 'acc-sam');
+  assert.equal(sam.text, p2.preview.find((n: any) => n.key === 'SHIP-3').text);
+  assert.equal(comments.find((c) => c.key === 'SHIP-2')!.mention, undefined, 'unassigned: no mention');
   comments.length = 0;
 });
 

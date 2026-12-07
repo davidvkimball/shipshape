@@ -31,6 +31,7 @@ modules:
         - What changed since the last check?
         - Write release notes for the next release
         - Give me a go or no-go summary for standup
+        - What is the fastest way to get to Ship it?
         - Publish the release notes to Confluence
         - Nudge the owners of whatever is blocking the release
       actions:

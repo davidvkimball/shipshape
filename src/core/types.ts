@@ -13,6 +13,8 @@ export interface ReleaseIssue {
   statusCategory: StatusCategory;
   priority: string;
   assignee: string | null;
+  /** Atlassian account id of the assignee, for @mentions in nudges. */
+  assigneeId?: string | null;
   updated: string; // ISO date
   descriptionText: string;
   labels: string[];
@@ -49,4 +51,18 @@ export interface ReadinessReport {
   totals: { issues: number; done: number; inProgress: number; todo: number };
   checks: CheckResult[];
   generatedAt: string;
+  /** The issues behind failing or watched checks, so the agent can name owners and blockers (at most 40). */
+  details?: Record<string, IssueDetail>;
+  /** Open issue key -> the open issues in this release it is blocking. */
+  blocking?: Record<string, string[]>;
+}
+
+export interface IssueDetail {
+  summary: string;
+  status: string;
+  assignee: string | null;
+  assigneeId?: string | null;
+  priority: string;
+  /** Open issues this one is waiting on. */
+  blockedBy: string[];
 }

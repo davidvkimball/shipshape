@@ -39,6 +39,7 @@ interface AnalyseResult {
   history?: Snapshot[];
   trend?: Trend | null;
   changes?: Changes | null;
+  path?: string;
   skipLabels?: string[];
   noRelease?: boolean;
   error?: string;
@@ -100,6 +101,7 @@ function CheckRow({ check }: { check: CheckResult }) {
           <Text>
             <Strong>{check.title}</Strong>
           </Text>
+          {check.penalty > 0 && <Lozenge>{`-${check.penalty} pts`}</Lozenge>}
         </Inline>
         <Text>{check.detail}</Text>
         {check.issueKeys.length > 0 && <IssueLinks keys={check.issueKeys} />}
@@ -314,6 +316,7 @@ function App() {
             <Text>{report.headline}</Text>
             {result?.trend && <Text>{result.trend.summary}</Text>}
             {result?.changes && <Text>{result.changes.summary}</Text>}
+            {result?.path && <Text>{result.path}</Text>}
           </SectionMessage>
           <Stack space="space.100">
             <Text>{`${report.totals.done} of ${report.totals.issues} issues done, ${report.totals.inProgress} in progress, ${report.totals.todo} to do`}</Text>
