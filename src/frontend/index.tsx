@@ -117,34 +117,37 @@ function CheckRow({ check }: { check: CheckResult }) {
 const LABEL: Record<Verdict, string> = { ship: 'Ship it', almost: 'Almost', hold: 'Hold' };
 
 /** The fastest way to Ship it as numbered steps: what to fix, which issues, how many points. */
-function PathList({ path }: { path: FastestPath }) {
+/**
+ * The ways to ship on time, in one card: the fastest fixes, then (when it would give a better
+ * verdict) the work to move out. The move is read-only here; the Shipshape agent does it, after the user says yes.
+ */
+function PathList({ path, cut }: { path?: FastestPath; cut?: AnalyseResult['cut'] }) {
+  if (!path && !cut) return null;
+  const where = cut?.target ? `to ${cut.target}` : 'out of this release';
+  const high = cut?.highPriority.length ? ` ${cut.highPriority.join(', ')} ${cut.highPriority.length === 1 ? 'is' : 'are'} high priority: check with the team first.` : '';
   return (
     <Box xcss={card}>
       <Stack space="space.050">
-        <Text>
-          <Strong>{`Fastest way to ${LABEL[path.target]}`}</Strong>
-        </Text>
-        {path.steps.map((s, i) => (
-          <Text key={s.title}>{`${i + 1}. ${s.title}${s.issueKeys.length ? ` (${s.issueKeys.slice(0, 4).join(', ')}${s.issueKeys.length > 4 ? ', ...' : ''})` : ''}${s.points ? `, +${s.points}` : ''}`}</Text>
-        ))}
-        <Text size="small">{`Score after: ${path.scoreAfter}`}</Text>
-      </Stack>
-    </Box>
-  );
-}
-
-/** The other way to ship on time: move work out. Read-only; the Shipshape agent does the moving, after the user approves. */
-function CutLine({ cut }: { cut: NonNullable<AnalyseResult['cut']> }) {
-  const where = cut.target ? `to ${cut.target}` : 'out of this release';
-  const high = cut.highPriority.length ? ` ${cut.highPriority.join(', ')} ${cut.highPriority.length === 1 ? 'is' : 'are'} high priority: check with the team first.` : '';
-  return (
-    <Box xcss={card}>
-      <Stack space="space.050">
-        <Text>
-          <Strong>Or move work out</Strong>
-        </Text>
-        <Text>{`Moving ${cut.keys.join(', ')} ${where} would take this release to ${LABEL[cut.verdictAfter]}, ${cut.scoreAfter}/100.${high}`}</Text>
-        <Text size="small">Ask the Shipshape agent in Rovo "What could we move to the next release to ship on time?" to see why and move them. Nothing moves until you say yes.</Text>
+        {path && (
+          <>
+            <Text>
+              <Strong>{`Fastest way to ${LABEL[path.target]}`}</Strong>
+            </Text>
+            {path.steps.map((s, i) => (
+              <Text key={s.title}>{`${i + 1}. ${s.title}${s.issueKeys.length ? ` (${s.issueKeys.slice(0, 4).join(', ')}${s.issueKeys.length > 4 ? ', ...' : ''})` : ''}${s.points ? `, +${s.points}` : ''}`}</Text>
+            ))}
+            <Text size="small">{`Score after: ${path.scoreAfter}`}</Text>
+          </>
+        )}
+        {cut && (
+          <>
+            <Text>
+              <Strong>{path ? 'Or move work out' : 'Move work out'}</Strong>
+            </Text>
+            <Text>{`Moving ${cut.keys.join(', ')} ${where} would take this release to ${LABEL[cut.verdictAfter]}, ${cut.scoreAfter}/100.${high}`}</Text>
+            <Text size="small">Ask the Shipshape agent in Rovo to move them. Nothing moves until you say yes.</Text>
+          </>
+        )}
       </Stack>
     </Box>
   );
@@ -385,8 +388,7 @@ function App() {
             {/* Real trends only here; sample days are explained on the History tab. */}
             {result?.changes ? <Text>{result.changes.summary}</Text> : sessionLine ? <Text>{sessionLine}</Text> : result?.trend && !result.trend.fromSample && <Text>{result.trend.summary}</Text>}
           </SectionMessage>
-          {result?.pathSteps && <PathList path={result.pathSteps} />}
-          {result?.cut && <CutLine cut={result.cut} />}
+          <PathList path={result?.pathSteps} cut={result?.cut} />
           <Stack space="space.100">
             <Text>{`${report.totals.done} of ${report.totals.issues} issues done, ${report.totals.inProgress} in progress, ${report.totals.todo} to do`}</Text>
             <ProgressBar ariaLabel="Share of release done" value={report.totals.issues ? report.totals.done / report.totals.issues : 0} />
