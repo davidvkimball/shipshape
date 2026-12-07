@@ -53,14 +53,36 @@ test('a blocker kept for its dependents is reported; a release already at Ship i
   assert.deepEqual(done.cuts, []);
 });
 
-test('next release: the earliest unreleased one after this release, never a released one', () => {
-  const versions: ReleaseVersion[] = [
-    version,
-    { id: '9', name: '2.9', releaseDate: '2026-11-01', released: true },
-    { id: '12', name: '3.2', releaseDate: '2027-02-01', released: false },
-    { id: '11', name: '3.1', releaseDate: '2027-01-10', released: false },
-    { id: '13', name: 'Someday', releaseDate: null, released: false },
-  ];
-  assert.equal(nextRelease(version, versions)?.name, '3.1');
-  assert.equal(nextRelease(version, [version, versions[1]]), undefined);
+test('next release: the first unreleased one after this release in Jira\'s order, never a released, overdue or same-day one', () => {
+  const today = '2026-12-06';
+  const v = (id: string, name: string, releaseDate: string | null, released = false): ReleaseVersion => ({ id, name, releaseDate, released });
+  const ordered = [v('8', '2.1', '2026-10-01'), v('9', '2.9', '2026-11-01', true), version, v('14', '3.0.1', '2026-12-10'), v('11', '3.1', '2027-01-10'), v('12', '3.2', '2027-02-01'), v('13', 'Someday', null)];
+  assert.equal(nextRelease(version, ordered, today)?.name, '3.1', 'not the overdue 2.1 before it, not the same-day 3.0.1');
+  const undated = v('20', '4.0', null);
+  assert.equal(nextRelease(undated, [v('8', '2.1', '2026-10-01'), undated, v('21', '4.1', null), v('22', '4.2', '2027-03-01')], today)?.name, '4.1', 'undated releases follow Jira\'s order');
+  assert.equal(nextRelease(version, [v('9', '2.9', '2026-11-01', true), version], today), undefined);
+});
+
+test('cuts that only pay off together are found (capped checks do not stop the search)', () => {
+  const done = Array.from({ length: 13 }, (_, i) => issue(`F-${i + 1}`));
+  const open12 = Array.from({ length: 12 }, (_, i) => open(`F-${i + 20}`));
+  const plan = planCuts(scoreRelease, version, [...done, ...open12], opts);
+  assert.notEqual(plan.verdictBefore, 'ship');
+  assert.equal(plan.reachesShip, true, `ended at ${plan.verdictAfter} ${plan.scoreAfter}`);
+  assert.equal(plan.improvesVerdict, true);
+  assert.ok(plan.cuts.every((c) => c.why.length > 0));
+});
+
+test('when only untouchable work holds the release, the plan says the verdict would not change', () => {
+  const issues = [issue('G-1'), open('G-2', { priority: 'Highest', openBlockers: ['OTHER-9'] }), ...Array.from({ length: 6 }, (_, i) => open(`G-${i + 3}`))];
+  const plan = planCuts(scoreRelease, version, issues, opts);
+  assert.equal(plan.verdictBefore, 'hold');
+  assert.equal(plan.improvesVerdict, false);
+});
+
+test('a tiny time budget stops the search early and says so', () => {
+  const issues = [issue('H-1'), ...Array.from({ length: 30 }, (_, i) => open(`H-${i + 2}`, { assignee: null }))];
+  const plan = planCuts(scoreRelease, version, issues, opts, -1);
+  assert.equal(plan.cutShort, true);
+  assert.deepEqual(plan.cuts, []);
 });

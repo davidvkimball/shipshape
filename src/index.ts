@@ -4,7 +4,7 @@ import { pickVersion } from './core/map';
 import { codeCheckSkipReason, fastestPath, issueRole, pathSummary, scoreRelease, scoreRules } from './core/readiness';
 import { paceOf, trendOf } from './core/history';
 import { changesSince } from './core/history';
-import { addComment, findRecentReleaseProject, getIssueFixVersions, getReleaseIssues, getVersions, moveToRelease } from './jira';
+import { addComment, findRecentReleaseProject, getIssueFixVersions, getIssueRelease, getReleaseIssues, getVersions, moveToRelease } from './jira';
 import { nextRelease, planCuts } from './core/cutlist';
 import { planNudges } from './core/nudge';
 import { recordSnapshot, seedSampleHistory } from './history-store';
@@ -31,11 +31,12 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   if (!version) return { versions, noRelease: versions.length === 0, error: `No release found in ${projectKey}${versionQuery ? ` matching "${versionQuery}"` : ''}.` };
   const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
   const pullRequests = await getPullRequestStatuses(cloudId, issues);
-  const report = scoreRelease(version, issues, { config, pullRequests, codeCheckSkipped: pullRequests ? undefined : codeCheckSkipReason(issues) });
+  const options = { config, pullRequests, codeCheckSkipped: pullRequests ? undefined : codeCheckSkipReason(issues) };
+  const report = scoreRelease(version, issues, options);
   const history = await recordSnapshot(projectKey, report);
   // Unreleased releases someone looks at get a daily snapshot from the scheduled check.
   if (!version.released) await trackRelease(projectKey, version.id);
-  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), pace: version.released ? undefined : paceOf(history, version.releaseDate), changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
+  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), pace: version.released ? undefined : paceOf(history, version.releaseDate), inputs: { issues, options }, changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
 }
 
 // ---- UI resolver (Jira project page) ----
@@ -47,6 +48,8 @@ resolver.define('analyse', async ({ payload, context }) => {
   const projectKey = (context as any)?.extension?.project?.key ?? (payload as { projectKey?: string }).projectKey;
   if (!projectKey) return { error: 'Open Shipshape from a Jira project.' };
   const result = await analyse(projectKey, (payload as { versionId?: string }).versionId, (context as any)?.cloudId, (context as any)?.accountId);
+  // The scoring inputs are for actions on the server, not for the page.
+  if ('inputs' in result) delete (result as { inputs?: unknown }).inputs;
   // The page needs names, not account ids.
   if ('report' in result && result.report?.details) {
     for (const d of Object.values(result.report.details)) delete d.assigneeId;
@@ -405,17 +408,32 @@ export async function planScopeCut(payload: CutPayload, context?: ActionContext)
     if (!stored || stored.until < Date.now()) return { error: 'That preview has expired or was already applied. Run the cut list again for a fresh preview and ask the user again.' };
     if (stored.accountId && accountOf(context) && stored.accountId !== accountOf(context)) return { error: 'That preview belongs to another user. Run the cut list again for a fresh preview.' };
     await kvs.delete(key);
+    // Up to 15 minutes may have passed: check the target and every issue again before moving it.
+    if (stored.target) {
+      const now = (await getVersions(stored.projectKey)).find((v) => v.id === stored.target!.id);
+      if (!now || now.released) return { error: `${stored.target.name} has since been released or removed, so nothing was moved. Run the cut list again for a fresh preview.` };
+    }
     const moved: string[] = [];
+    const skipped: { key: string; reason: string }[] = [];
     const failed: { key: string; error: string }[] = [];
     for (const k of stored.keys) {
       try {
+        const issue = await getIssueRelease(k);
+        if (!issue.fixVersionIds.includes(stored.release.id)) {
+          skipped.push({ key: k, reason: `no longer in ${stored.release.name}` });
+          continue;
+        }
+        if (issue.done) {
+          skipped.push({ key: k, reason: 'done since the preview, so it stays in the release' });
+          continue;
+        }
         await moveToRelease(k, stored.release.id, stored.target?.id);
         moved.push(k);
       } catch (e) {
         failed.push({ key: k, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
       }
     }
-    return { release: stored.release.name, movedTo: stored.target?.name ?? 'no release (back to the backlog)', moved, failed };
+    return { release: stored.release.name, movedTo: stored.target?.name ?? 'no release (back to the backlog)', moved, skipped, failed };
   }
 
   const { resolved, result } = await analyseFor(payload, context);
@@ -425,9 +443,7 @@ export async function planScopeCut(payload: CutPayload, context?: ActionContext)
   const version = result.report.version;
   if (version.released) return { error: `${version.name} is already released; there is nothing to cut.` };
   // The same inputs the score used, so every number in the preview matches the page.
-  const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
-  const pullRequests = await getPullRequestStatuses(payload.context?.cloudId ?? context?.cloudId, issues);
-  const plan = planCuts(scoreRelease, version, issues, { config, pullRequests, codeCheckSkipped: pullRequests ? undefined : codeCheckSkipReason(issues) });
+  const plan = planCuts(scoreRelease, version, result.inputs.issues, result.inputs.options);
   const target = nextRelease(version, result.versions);
   const base = {
     projectKey,
@@ -438,7 +454,16 @@ export async function planScopeCut(payload: CutPayload, context?: ActionContext)
     ...(plan.keptForDependents.length ? { keptForDependents: plan.keptForDependents, keptNote: 'Not proposed: other open work in this release is blocked by these, so moving them alone would ship the dependent work without them.' } : {}),
   };
   if (plan.verdictBefore === 'ship') return { ...base, cuts: [], message: 'Already Ship it: nothing needs to move.' };
-  if (plan.cuts.length === 0) return { ...base, cuts: [], message: 'No cut raises the score: what holds this release back has to be fixed, not moved. Use the fastest path from check-release-readiness instead.' };
+  // Only a better verdict is worth moving work for; otherwise point at what has to be fixed.
+  if (!plan.improvesVerdict) {
+    return {
+      ...base,
+      cuts: [],
+      message: `Moving issues out would not change the ${plan.verdictBefore === 'hold' ? 'Hold' : 'Almost'} verdict (what holds it back is work that should not be moved, or has to be fixed in place). Fix these instead.`,
+      ...(result.path ? { fastestPath: result.path } : {}),
+      ...(plan.cutShort ? { cutShort: 'The release is large, so the search stopped early.' } : {}),
+    };
+  }
   const confirmationToken = newToken();
   await kvs.set(cutKey(confirmationToken), { accountId: accountOf(context), projectKey, release: { id: version.id, name: version.name }, ...(target ? { target: { id: target.id, name: target.name } } : {}), keys: plan.cuts.map((c) => c.key), until: Date.now() + NUDGE_TTL_MS } satisfies StoredCuts);
   return {
@@ -447,6 +472,7 @@ export async function planScopeCut(payload: CutPayload, context?: ActionContext)
     scoreAfter: plan.scoreAfter,
     verdictAfter: plan.verdictAfter,
     reachesShipIt: plan.reachesShip,
+    ...(plan.cutShort ? { cutShort: 'The release is large, so the search stopped early; there may be a shorter list.' } : {}),
     moveTo: target ? target.name : 'no later release exists, so the issues would leave this release without a new one (back to the backlog)',
     confirmationToken,
     needsConfirmation: 'Nothing has moved yet. Show the user every issue above, where it would go, and the score before and after; point out any highPriority issue. Only if they agree, call again with this confirmationToken. It works once and expires in 15 minutes.',

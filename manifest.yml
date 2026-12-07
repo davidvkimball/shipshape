@@ -24,7 +24,7 @@ modules:
   rovo:agent:
     - key: shipshape-agent
       name: Shipshape
-      description: Tells you if a Jira release is ready to ship, what is in the way, drafts customer friendly release notes, and publishes them to Confluence.
+      description: Tells you if a Jira release is ready to ship, what is in the way and what to move to ship on time, drafts customer friendly release notes, and publishes them to Confluence.
       prompt: resource:agent-prompt;prompt.txt
       conversationStarters:
         - Is our next release ready to ship?

@@ -104,7 +104,11 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 
 export function hasAcceptanceCriteria(text: string): boolean {
   const t = text.toLowerCase();
-  if (/acceptance criteria|definition of done|\bac:|given .* when .* then/s.test(t)) return true;
+  if (/acceptance criteria|definition of done|\bac:/.test(t)) return true;
+  // "given ... when ... then", found with indexOf: a regex with two .* backtracks badly on long text.
+  const g = t.indexOf('given ');
+  const w = g === -1 ? -1 : t.indexOf(' when ', g + 5);
+  if (w !== -1 && t.indexOf(' then', w + 5) !== -1) return true;
   return text.trim().length >= MIN_DESCRIPTION;
 }
 

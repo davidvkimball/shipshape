@@ -29,6 +29,7 @@ let commentFailsFor = '';
 let recentProject = '';
 const moves: { key: string; update: any }[] = [];
 let moveFailsFor = '';
+let doneMeanwhile = '';
 const g = globalThis as Record<string, unknown>;
 g.__fake = {
   calls: [] as string[],
@@ -53,6 +54,13 @@ g.__fake = {
       return { status: 200, body: { issues } };
     }
     if (path.startsWith('/rest/api/3/mypermissions')) return { status: 200, body: { permissions: { ADMINISTER_PROJECTS: { havePermission: admin } } } };
+    const issueRead = /^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\?fields=fixVersions,status$/.exec(path);
+    if (issueRead) {
+      const it = issues.find((i) => i.key === issueRead[1]);
+      if (!it) return { status: 404, body: { errorMessages: ['Issue does not exist'] } };
+      const doneNow = issueRead[1] === doneMeanwhile;
+      return { status: 200, body: { fields: { fixVersions: [{ id: '10010', name: '2.4' }], status: { statusCategory: { key: doneNow ? 'done' : it.fields.status.statusCategory.key } } } } };
+    }
     if (path.startsWith('/rest/api/3/issue/SHIP-2')) return { status: 200, body: { fields: { fixVersions: [{ id: '10010', name: '2.4', releaseDate, released: false }] } } };
     return { status: 404, body: { message: `no fake for ${path}` } };
   },
@@ -537,29 +545,38 @@ test('agent output lists a skipped check under notChecked, not as a risk', async
   assert.equal(r.notChecked[0].title, 'Code merged');
 });
 
-test('scope cut: a preview moves nothing; only its one-time token moves exactly the previewed issues', async () => {
+test('scope cut: a preview moves nothing; only its one-time token moves the previewed issues, re-checked first', async () => {
   moves.length = 0;
   const ctx = { context: { cloudId: 'cloud-1', jira: { projectKey: 'SHIP' } } };
   const preview = await be.planScopeCut(ctx, { accountId: 'u1' });
   assert.equal(moves.length, 0, 'a preview changes nothing');
-  assert.ok(preview.confirmationToken && preview.needsConfirmation);
-  // SHIP-2 is blocked, unowned and high priority: moving it raises the score most. SHIP-3 blocks it, so it can only go after.
+  assert.ok(preview.confirmationToken && preview.needsConfirmation, JSON.stringify(preview).slice(0, 300));
+  // SHIP-2 is blocked, unowned and high priority: moving it helps most. SHIP-3 blocks it, so it can only go after.
   assert.equal(preview.cuts[0].key, 'SHIP-2');
   assert.equal(preview.cuts[0].highPriority, true);
   assert.ok(preview.cuts[0].why.includes('Blocked work'));
-  assert.ok(preview.scoreAfter > preview.scoreBefore);
+  assert.ok(!preview.cuts[0].why.includes('Unfinished work'));
+  assert.notEqual(preview.verdictAfter, preview.verdictBefore);
   // 2.4 is the only unreleased version, so the work would go back to the backlog.
   assert.match(preview.moveTo, /backlog/);
   assert.match((await be.planScopeCut({ ...ctx, confirmationToken: 'made-up' }, { accountId: 'u1' })).error, /expired/);
   assert.match((await be.planScopeCut({ confirmationToken: preview.confirmationToken }, { accountId: 'someone-else' })).error, /another user/);
   assert.equal(moves.length, 0);
-  moveFailsFor = preview.cuts.length > 1 ? preview.cuts[1].key : '';
+  // One issue was finished after the preview: it stays. A move Jira refuses is reported.
+  const keys: string[] = preview.cuts.map((c: any) => c.key);
+  doneMeanwhile = keys[1] ?? '';
+  moveFailsFor = keys[2] ?? '';
   const r = await be.planScopeCut({ confirmationToken: preview.confirmationToken }, { accountId: 'u1' });
+  doneMeanwhile = '';
   moveFailsFor = '';
-  assert.deepEqual(r.moved, preview.cuts.map((c: any) => c.key).filter((k: string) => k !== preview.cuts[1]?.key));
-  if (preview.cuts.length > 1) assert.match(r.failed[0].error, /400/);
+  assert.equal(r.moved[0], 'SHIP-2');
+  if (keys[1]) assert.deepEqual(r.skipped, [{ key: keys[1], reason: 'done since the preview, so it stays in the release' }]);
+  if (keys[2]) assert.match(r.failed[0].error, /400/);
   assert.deepEqual(moves[0], { key: 'SHIP-2', update: { fixVersions: [{ remove: { id: '10010' } }] } });
+  assert.equal(moves.length, 1 + Math.max(0, keys.length - 3));
   const again = await be.planScopeCut({ confirmationToken: preview.confirmationToken }, { accountId: 'u1' });
   assert.match(again.error, /already applied/);
   assert.ok(!JSON.stringify(preview).includes('acc-sam'), 'no account ids in the preview');
+  // The page never gets the scoring inputs.
+  assert.equal((await call('analyse')).inputs, undefined);
 });

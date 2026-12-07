@@ -58,6 +58,15 @@ export async function findRecentReleaseProject(): Promise<string | undefined> {
   return issue ? (issue.fields?.project?.key ?? issue.key.split('-')[0]) : undefined;
 }
 
+/** An issue's fix versions and whether it is done, read just before moving it. */
+export async function getIssueRelease(issueKey: string): Promise<{ fixVersionIds: string[]; done: boolean }> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=fixVersions,status`, {
+    headers: { Accept: 'application/json' },
+  });
+  const issue = await json<{ fields: { fixVersions?: JiraVersion[]; status?: { statusCategory?: { key?: string } } } }>(res);
+  return { fixVersionIds: (issue.fields.fixVersions ?? []).map((v) => String(v.id)), done: issue.fields.status?.statusCategory?.key === 'done' };
+}
+
 export async function getIssueFixVersions(issueKey: string): Promise<ReleaseVersion[]> {
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=fixVersions`, {
     headers: { Accept: 'application/json' },
