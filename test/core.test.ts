@@ -76,6 +76,14 @@ test('acceptance criteria detection', () => {
   assert.equal(hasAcceptanceCriteria('do it'), false);
   assert.equal(hasAcceptanceCriteria('AC: works'), true);
   assert.equal(hasAcceptanceCriteria('Given a user, when they log in, then they see the dashboard'), true);
+  // Length alone is not enough: a long description with nothing testable fails.
+  assert.equal(hasAcceptanceCriteria('We talked about this in the planning meeting and everyone agreed it is a good idea.'), false);
+  // A checklist of two or more items passes (Jira lists and task lists arrive with markers from adfToText).
+  assert.equal(hasAcceptanceCriteria('- slot shows on the kitchen ticket\n- full slots are hidden\n'), true);
+  assert.equal(hasAcceptanceCriteria('- [ ] receipt shows points earned\n- [ ] receipt shows the balance\n'), true);
+  assert.equal(hasAcceptanceCriteria('- just one item here\n'), false);
+  // So does a sentence that says what must be true.
+  assert.equal(hasAcceptanceCriteria('Done when a customer can pick a pickup slot and the kitchen sees it.'), true);
 });
 
 test('stories without acceptance criteria are listed', () => {
@@ -112,7 +120,7 @@ test('adfToText flattens Atlassian Document Format', () => {
       { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'works' }] }] }] },
     ],
   };
-  assert.equal(adfToText(adf), 'Acceptance criteria\nworks\n\n');
+  assert.equal(adfToText(adf), 'Acceptance criteria\n- works\n\n');
 });
 
 test('mapIssue finds open blockers from issue links', () => {

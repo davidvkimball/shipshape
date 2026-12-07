@@ -109,7 +109,11 @@ export function hasAcceptanceCriteria(text: string): boolean {
   const g = t.indexOf('given ');
   const w = g === -1 ? -1 : t.indexOf(' when ', g + 5);
   if (w !== -1 && t.indexOf(' then', w + 5) !== -1) return true;
-  return text.trim().length >= MIN_DESCRIPTION;
+  // A checklist: two or more list or task items, each long enough to test.
+  const items = text.split('\n').filter((l) => /^\s*(?:[-*\u2022]|\d+[.)])\s+(?:\[[ x]\]\s*)?\S.{6,}/i.test(l));
+  if (items.length >= 2) return true;
+  // Prose that states what must be true when it is done.
+  return /\b(?:done when|must|should|so that|expected)\b/.test(t) && text.trim().length >= MIN_DESCRIPTION;
 }
 
 export function scoreRelease(

@@ -53,7 +53,7 @@ Every team has the same Thursday ritual: someone opens the release, scrolls, and
 | Open bugs | Bugs tagged to the release are still open |
 | Owners | Open issues have no assignee |
 | Stale work | Open issues have not moved in 14 days |
-| Clear acceptance criteria | Stories have no acceptance criteria or a near empty description |
+| Clear acceptance criteria | Stories with no acceptance criteria: no "Acceptance criteria", "Definition of done" or Given/When/Then, no checklist of two or more items, and no "done when", "must" or "should" statement (length alone does not count) |
 | Unfinished work | Work is still in To Do or In Progress |
 
 Every check is a plain rule with the issue keys attached, so the score is never a black box. Project admins can tune the rules under Project settings > Shipshape: the stale threshold, which labels stay out of release notes, and whether to check acceptance criteria.

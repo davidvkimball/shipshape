@@ -38,7 +38,10 @@ export function adfToText(node: unknown): string {
     const n = node as { type?: string; text?: string; content?: unknown[] };
     if (n.type === 'text') return n.text ?? '';
     const inner = adfToText(n.content ?? []);
-    const block = ['paragraph', 'heading', 'listItem', 'codeBlock', 'blockquote', 'taskItem'];
+    // List and task items keep a marker, so a checklist can be told apart from paragraphs.
+    if (n.type === 'listItem') return `- ${inner}\n`;
+    if (n.type === 'taskItem') return `- [ ] ${inner}\n`;
+    const block = ['paragraph', 'heading', 'codeBlock', 'blockquote'];
     return n.type && block.includes(n.type) ? `${inner}\n` : inner;
   }
   return '';
