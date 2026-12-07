@@ -24,10 +24,18 @@ const issues = [
 let admin = true;
 let createdPage: { title: string; body: { value: string } } | null = null;
 let graphMode: 'prs' | 'empty' = 'prs';
+const comments: { key: string; text: string }[] = [];
+let commentFailsFor = '';
 const g = globalThis as Record<string, unknown>;
 g.__fake = {
   calls: [] as string[],
-  jira: (path: string) => {
+  jira: (path: string, init?: { method?: string; body?: string }) => {
+    const comment = /^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/comment$/.exec(path);
+    if (comment && init?.method === 'POST') {
+      if (comment[1] === commentFailsFor) return { status: 403, body: { errorMessages: ['You do not have permission to comment.'] } };
+      comments.push({ key: comment[1], text: JSON.parse(init.body!).body.content[0].content[0].text });
+      return { status: 201, body: { id: String(comments.length) } };
+    }
     if (path.startsWith('/rest/api/3/project/SHIP/versions')) return { status: 200, body: [{ id: '10010', name: '2.4', releaseDate, released: false }, { id: '10001', name: '2.3', releaseDate: '2026-10-01', released: true }] };
     if (path.startsWith('/rest/api/3/search/jql')) return { status: 200, body: { issues } };
     if (path.startsWith('/rest/api/3/mypermissions')) return { status: 200, body: { permissions: { ADMINISTER_PROJECTS: { havePermission: admin } } } };
@@ -56,6 +64,7 @@ type Backend = {
   checkReadiness: (p: unknown, c?: unknown) => Promise<any>;
   draftReleaseNotes: (p: unknown, c?: unknown) => Promise<any>;
   publishReleaseNotes: (p: unknown, c?: unknown) => Promise<any>;
+  nudgeReleaseRisks: (p: unknown, c?: unknown) => Promise<any>;
 };
 let be: Backend;
 const pageContext = { cloudId: 'cloud-1', extension: { project: { key: 'SHIP' } } };
@@ -334,4 +343,27 @@ test('sample release: copes with no priority on the create screen and missing is
   } finally {
     fake.restore();
   }
+});
+
+test('nudge: previews first, posts only after confirmed "yes", reports failures per issue', async () => {
+  const ctx = { context: { cloudId: 'cloud-1', jira: { projectKey: 'SHIP' } } };
+  const preview = await be.nudgeReleaseRisks(ctx);
+  assert.equal(comments.length, 0, 'a preview writes nothing');
+  assert.ok(preview.needsConfirmation);
+  const keys = preview.preview.map((n: any) => n.key);
+  // SHIP-2 is blocked, high priority and unowned; SHIP-1 is done with an open pull request; SHIP-3 is stale.
+  assert.deepEqual([...keys].sort(), ['SHIP-1', 'SHIP-2', 'SHIP-3']);
+  const ship2 = preview.preview.find((n: any) => n.key === 'SHIP-2').text;
+  assert.match(ship2, /^Shipshape release check for 2\.4 \(score \d+\/100\): it is blocked/);
+  assert.match(ship2, /nobody is assigned/);
+  assert.equal((await be.nudgeReleaseRisks({ ...ctx, confirmed: 'no' })).posted, undefined, 'anything but yes is a preview');
+
+  commentFailsFor = 'SHIP-3';
+  const r = await be.nudgeReleaseRisks({ ...ctx, confirmed: 'yes' });
+  commentFailsFor = '';
+  assert.deepEqual([...r.posted].sort(), ['SHIP-1', 'SHIP-2']);
+  assert.equal(r.failed[0].key, 'SHIP-3');
+  assert.match(r.failed[0].error, /403/);
+  assert.deepEqual(comments.map((c) => c.key).sort(), ['SHIP-1', 'SHIP-2']);
+  comments.length = 0;
 });

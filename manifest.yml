@@ -32,10 +32,12 @@ modules:
         - Write release notes for the next release
         - Give me a go or no-go summary for standup
         - Publish the release notes to Confluence
+        - Nudge the owners of whatever is blocking the release
       actions:
         - check-release-readiness
         - draft-release-notes
         - publish-release-notes
+        - nudge-release-risks
   action:
     - key: check-release-readiness
       name: Check release readiness
@@ -100,6 +102,27 @@ modules:
           type: string
           required: false
           description: The fix version name, used only when markdown is empty.
+    - key: nudge-release-risks
+      name: Nudge the issues holding the release back
+      function: fn-nudge-risks
+      actionVerb: CREATE
+      description: Comments on up to 10 issues holding a release back (blocked, unowned, stale, urgent and open, or done with an open pull request). Call without confirmed for a preview; call again with confirmed "yes" only after the user agrees.
+      inputs:
+        projectKey:
+          title: Project key
+          type: string
+          required: false
+          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at.
+        version:
+          title: Release
+          type: string
+          required: false
+          description: The fix version name. Leave empty to use the next unreleased version.
+        confirmed:
+          title: Confirmed
+          type: string
+          required: false
+          description: Leave empty for a preview. Set to "yes" only after the user has seen the preview and agreed to post the comments.
   function:
     - key: resolver
       handler: index.handler
@@ -109,6 +132,8 @@ modules:
       handler: index.draftReleaseNotes
     - key: fn-publish-notes
       handler: index.publishReleaseNotes
+    - key: fn-nudge-risks
+      handler: index.nudgeReleaseRisks
 resources:
   - key: main
     path: src/frontend/index.tsx

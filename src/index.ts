@@ -3,7 +3,8 @@ import { buildReleaseNotes } from './core/notes';
 import { pickVersion } from './core/map';
 import { codeCheckSkipReason, issueRole, scoreRelease } from './core/readiness';
 import { trendOf } from './core/history';
-import { getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
+import { addComment, getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
+import { planNudges } from './core/nudge';
 import { recordSnapshot } from './history-store';
 import { getPullRequestStatuses } from './teamwork-graph';
 import { createPage } from './confluence';
@@ -208,4 +209,38 @@ export async function publishReleaseNotes(payload: PublishPayload, context?: { c
   } catch (e) {
     return { published: false, error: e instanceof Error ? e.message : String(e) };
   }
+}
+
+interface NudgePayload extends ActionPayload {
+  /** "yes" only after the user has seen the preview and agreed. */
+  confirmed?: string | boolean;
+}
+
+/**
+ * Comments on the issues holding a release back. Without confirmed it only returns the preview,
+ * so the agent shows the user exactly what will be posted before anything is written.
+ */
+export async function nudgeReleaseRisks(payload: NudgePayload, context?: { cloudId?: string }) {
+  const projectKey = projectFrom(payload);
+  if (!projectKey) return { error: 'Ask the user which Jira project key to use (for example SHIP).' };
+  const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId);
+  if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
+  const { nudges, more } = planNudges(result.report);
+  const release = result.report.version.name;
+  if (nudges.length === 0) return { release, posted: [], message: 'Nothing to nudge: no issue is blocked, unowned, stale, unmerged or high priority and open.' };
+  const confirmed = payload.confirmed === true || String(payload.confirmed ?? '').trim().toLowerCase() === 'yes';
+  if (!confirmed) {
+    return { release, preview: nudges, notIncluded: more, needsConfirmation: 'Show the user these comments and ask before posting. Call again with confirmed "yes" only if they agree.' };
+  }
+  const posted: string[] = [];
+  const failed: { key: string; error: string }[] = [];
+  for (const n of nudges) {
+    try {
+      await addComment(n.key, n.text);
+      posted.push(n.key);
+    } catch (e) {
+      failed.push({ key: n.key, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+    }
+  }
+  return { release, posted, failed, notIncluded: more };
 }

@@ -273,3 +273,16 @@ test('issue links are relative, encoded and only for real issue keys', async () 
   assert.equal(searchUrl(['SHIP-2', 'SHIP-3', 'SHIP-2', 'bad key']), `/issues/?jql=${encodeURIComponent('key in (SHIP-2, SHIP-3) ORDER BY priority DESC')}`);
   assert.equal(searchUrl(['nope']), undefined);
 });
+
+test('nudge plan: only actionable checks, one comment per issue, capped at 10', async () => {
+  const { planNudges, MAX_NUDGES } = await import('../src/core/nudge.ts');
+  const version = { id: '1', name: '3.0', releaseDate: null, released: false };
+  const mk = (n: number, extra: Partial<ReleaseIssue> = {}): ReleaseIssue => ({ key: `X-${n}`, summary: 's', type: 'Task', status: 'Open', statusCategory: 'new', priority: 'Medium', assignee: null, updated: new Date().toISOString(), descriptionText: 'x'.repeat(50), labels: [], openBlockers: [], ...extra });
+  const many = Array.from({ length: 14 }, (_, i) => mk(i + 1));
+  const plan = planNudges(scoreRelease(version, many));
+  assert.equal(plan.nudges.length, MAX_NUDGES);
+  assert.equal(plan.more, 4);
+  assert.match(plan.nudges[0].text, /nobody is assigned/);
+  const fine = planNudges(scoreRelease(version, [mk(1, { assignee: 'Ana', statusCategory: 'done' })]));
+  assert.equal(fine.nudges.length, 0);
+});

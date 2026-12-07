@@ -46,3 +46,13 @@ export async function getIssueFixVersions(issueKey: string): Promise<ReleaseVers
   const issue = await json<{ fields: { fixVersions?: JiraVersion[] } }>(res);
   return (issue.fields.fixVersions ?? []).map(mapVersion);
 }
+
+/** Adds a plain-text comment to an issue, as the user (needs write:jira-work). */
+export async function addComment(issueKey: string, text: string): Promise<void> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } }),
+  });
+  await json<unknown>(res);
+}
