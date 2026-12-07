@@ -45,7 +45,12 @@ resolver.define('analyse', async ({ payload, context }) => {
   // Prefer the project the page is open in; the payload is only a fallback.
   const projectKey = (context as any)?.extension?.project?.key ?? (payload as { projectKey?: string }).projectKey;
   if (!projectKey) return { error: 'Open Shipshape from a Jira project.' };
-  return analyse(projectKey, (payload as { versionId?: string }).versionId, (context as any)?.cloudId, (context as any)?.accountId);
+  const result = await analyse(projectKey, (payload as { versionId?: string }).versionId, (context as any)?.cloudId, (context as any)?.accountId);
+  // The page needs names, not account ids.
+  if ('report' in result && result.report?.details) {
+    for (const d of Object.values(result.report.details)) delete d.assigneeId;
+  }
+  return result;
 });
 
 const sampleKey = (projectKey: string) => `sample-release:${projectKey}`;

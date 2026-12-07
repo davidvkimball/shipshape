@@ -331,3 +331,46 @@ test('nudges @mention the assignee when Jira gives an account id', async () => {
   assert.deepEqual(nudges.find((n) => n.key === 'S-1')!.mention, { accountId: 'acc-1', name: 'Ana' });
   assert.equal(nudges.find((n) => n.key === 'S-2')!.mention, undefined);
 });
+
+test('fastest path: nothing when already Ship it; Ship it fixes failures before warnings; open work is one last step', async () => {
+  const { fastestPath, pathSummary } = await import('../src/core/readiness.ts');
+  const ship = scoreRelease(version, [issue({ key: 'S-1' }), issue({ key: 'S-2', statusCategory: 'indeterminate', status: 'In Progress', assignee: null })], { now: NOW });
+  assert.equal(ship.verdict, 'ship');
+  assert.deepEqual(fastestPath(ship), {});
+  assert.equal(pathSummary(fastestPath(ship)), undefined);
+
+  // Two failing checks with few points and a warning with more: Ship it needs the failures fixed, not the warning.
+  const r = scoreRelease(
+    version,
+    [
+      issue({ key: 'S-1' }),
+      issue({ key: 'S-2', priority: 'High', statusCategory: 'indeterminate', status: 'In Progress' }),
+      issue({ key: 'S-3', priority: 'High', statusCategory: 'indeterminate', status: 'In Progress' }),
+      issue({ key: 'S-4', type: 'Bug', statusCategory: 'new', status: 'To Do' }),
+    ],
+    { now: NOW },
+  );
+  const path = fastestPath(r);
+  if (path.shipIt) {
+    const titles = path.shipIt.steps.map((s) => s.title);
+    const firstWarn = r.checks.find((c) => c.level === 'warn' && titles.includes(c.title));
+    const lastFail = [...r.checks].reverse().find((c) => c.level === 'fail' && titles.includes(c.title));
+    if (firstWarn && lastFail) assert.ok(titles.indexOf(lastFail.title) < titles.indexOf(firstWarn.title), 'failures first');
+  }
+  for (const p of [path.nextVerdict, path.shipIt]) {
+    if (!p) continue;
+    const steps = p.steps.map((s) => s.title);
+    assert.ok(!steps.includes('Unfinished work') && !steps.includes('Schedule'), 'all-open-work checks are folded into one last step');
+  }
+});
+
+test('details: blocked and blocking issues survive the 40 issue cap; done work is never "waiting on"', async () => {
+  const { issueRole } = await import('../src/core/readiness.ts');
+  const many = Array.from({ length: 45 }, (_, n) => issue({ key: `M-${n + 1}`, statusCategory: 'new', status: 'To Do' }));
+  const r = scoreRelease(version, [...many, issue({ key: 'M-99', statusCategory: 'indeterminate', openBlockers: ['M-98'] }), issue({ key: 'M-98', statusCategory: 'indeterminate' }), issue({ key: 'M-97', openBlockers: ['M-98'] })], { now: NOW });
+  assert.ok(Object.keys(r.details!).length <= 40);
+  assert.deepEqual(r.details!['M-99'].blockedBy, ['M-98']);
+  assert.ok(r.details!['M-98']);
+  assert.match(issueRole(r, 'M-99').summary, /blocked by M-98/);
+  assert.equal(r.details!['M-97']?.blockedBy.length ?? 0, 0);
+});

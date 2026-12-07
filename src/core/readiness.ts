@@ -237,9 +237,12 @@ export function scoreRelease(
   for (const i of open) for (const b of i.openBlockers) (blocking[b] ??= []).push(i.key);
   for (const b of Object.keys(blocking)) flagged.add(b);
   const details: Record<string, IssueDetail> = {};
-  for (const i of issues) {
+  // Blocked and blocking issues first, so the cap never drops the release's biggest problem.
+  const involved = (i: ReleaseIssue) => (i.statusCategory !== 'done' && i.openBlockers.length > 0) || Boolean(blocking[i.key]);
+  for (const i of [...issues.filter(involved), ...issues.filter((i) => !involved(i))]) {
     if (!flagged.has(i.key) || Object.keys(details).length >= 40) continue;
-    details[i.key] = { summary: i.summary, status: i.status, assignee: i.assignee, assigneeId: i.assigneeId ?? null, priority: i.priority, blockedBy: i.openBlockers };
+    // Done work is not waiting on anything any more.
+    details[i.key] = { summary: i.summary, status: i.status, assignee: i.assignee, assigneeId: i.assigneeId ?? null, priority: i.priority, blockedBy: i.statusCategory === 'done' ? [] : i.openBlockers };
   }
 
   return {
@@ -288,7 +291,7 @@ export function issueRole(report: ReadinessReport, key: string): IssueRole {
   const blockedBy = report.details?.[key]?.blockedBy ?? [];
   if (blocks.length) problems.unshift({ id: 'blocking', title: 'Blocking other work', level: 'fail' });
   const parts: string[] = [];
-  if (blockedBy.length && problems.some((p) => p.id === 'blockers')) parts.push(`This issue is blocked by ${blockedBy.join(', ')}, and it is holding up ${name}.`);
+  if (problems.some((p) => p.id === 'blockers')) parts.push(blockedBy.length ? `This issue is blocked by ${blockedBy.join(', ')}, and it is holding up ${name}.` : `This issue is blocked, and it is holding up ${name}.`);
   if (blocks.length) parts.push(`This issue blocks ${blocks.join(', ')} in ${name}; finishing it unblocks the release.`);
   const rest = problems.filter((p) => p.id !== 'blockers' && p.id !== 'blocking');
   if (rest.length) parts.push(`${parts.length ? 'Also on' : 'This issue is on'} the risk list for ${name}: ${rest.map((p) => p.title.toLowerCase()).join(', ')}.`);
@@ -317,29 +320,47 @@ function verdictOf(checks: CheckResult[]): { score: number; verdict: Verdict } {
   return { score, verdict: 'ship' };
 }
 
+/** Checks that list all open work: finishing everything clears them, so they are a last step, not a separate job. */
+const ALL_OPEN_WORK = new Set(['unfinished', 'schedule']);
+
 /**
- * The fewest checks to fix to reach the next verdict and Ship it: biggest points first,
- * with a failing blocked-work check always first (it holds the release whatever the score).
+ * Which checks to fix to reach the next verdict and Ship it. A failing blocked-work check always
+ * comes first (it holds the release at any score). For the next verdict, biggest points next; for
+ * Ship it, every other failure next (any failure caps the verdict at Almost), then warnings by points.
+ * Checks that list all open work come last as one step. Nothing when the release is already Ship it.
  */
 export function fastestPath(report: ReadinessReport): { nextVerdict?: FastestPath; shipIt?: FastestPath } {
-  const open = report.checks.filter((c) => (c.level === 'fail' || c.level === 'warn') && c.penalty > 0 || c.level === 'fail');
-  const order = [...open].sort((a, b) => Number(b.id === 'blockers' && b.level === 'fail') - Number(a.id === 'blockers' && a.level === 'fail') || b.penalty - a.penalty);
+  if (report.verdict === 'ship') return {};
   const rank: Record<Verdict, number> = { hold: 0, almost: 1, ship: 2 };
-  const start = rank[report.verdict];
-  let remaining = report.checks.filter((c) => c.level !== 'pass' && c.level !== 'skip');
-  const steps: PathStep[] = [];
-  const out: { nextVerdict?: FastestPath; shipIt?: FastestPath } = {};
-  for (const c of order) {
-    remaining = remaining.filter((r) => r.id !== c.id);
-    steps.push({ title: c.title, points: c.penalty, issueKeys: c.issueKeys });
-    const now = verdictOf(remaining);
-    if (!out.nextVerdict && rank[now.verdict] > start) out.nextVerdict = { target: now.verdict, steps: [...steps], scoreAfter: now.score };
-    if (now.verdict === 'ship') {
-      out.shipIt = { target: 'ship', steps: [...steps], scoreAfter: now.score };
-      break;
+  const active = report.checks.filter((c) => c.level === 'fail' || (c.level === 'warn' && c.penalty > 0));
+  const fixable = active.filter((c) => !ALL_OPEN_WORK.has(c.id));
+  const openWork = active.filter((c) => ALL_OPEN_WORK.has(c.id));
+  const blockersFirst = (a: CheckResult, b: CheckResult) => Number(b.id === 'blockers' && b.level === 'fail') - Number(a.id === 'blockers' && a.level === 'fail');
+  const byPoints = [...fixable].sort((a, b) => blockersFirst(a, b) || b.penalty - a.penalty);
+  const failsFirst = [...fixable].sort((a, b) => blockersFirst(a, b) || Number(b.level === 'fail') - Number(a.level === 'fail') || b.penalty - a.penalty);
+  const lastStep: PathStep | undefined = openWork.length
+    ? { title: 'Finish the remaining open work', points: openWork.reduce((n, c) => n + c.penalty, 0), issueKeys: [...new Set(openWork.flatMap((c) => c.issueKeys))] }
+    : undefined;
+
+  const walk = (order: CheckResult[], reached: (v: Verdict) => boolean): FastestPath | undefined => {
+    let remaining = report.checks.filter((c) => c.level !== 'pass' && c.level !== 'skip');
+    const steps: PathStep[] = [];
+    for (const c of order) {
+      remaining = remaining.filter((r) => r.id !== c.id);
+      steps.push({ title: c.title, points: c.penalty, issueKeys: c.issueKeys });
+      const now = verdictOf(remaining);
+      if (reached(now.verdict)) return { target: now.verdict, steps, scoreAfter: now.score };
     }
-  }
-  return out;
+    if (!lastStep) return undefined;
+    remaining = remaining.filter((r) => !ALL_OPEN_WORK.has(r.id));
+    const now = verdictOf(remaining);
+    return reached(now.verdict) ? { target: now.verdict, steps: [...steps, lastStep], scoreAfter: now.score } : undefined;
+  };
+
+  const start = rank[report.verdict];
+  const nextVerdict = walk(byPoints, (v) => rank[v] > start);
+  const shipIt = walk(failsFirst, (v) => v === 'ship');
+  return { ...(nextVerdict ? { nextVerdict } : {}), ...(shipIt ? { shipIt } : {}) };
 }
 
 /** One line for people: "Fastest way to Almost: fix Blocked work (+30 points), reaching 62." */

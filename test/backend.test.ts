@@ -172,6 +172,7 @@ test('agent gets owners, blockers, points at stake and the fastest path', async 
   assert.equal(r.issues['SHIP-2'].assignee, 'unassigned');
   assert.equal(r.issues['SHIP-3'].assignee, 'Sam');
   assert.ok(!JSON.stringify(r).includes('acc-sam'), 'account ids stay out of the agent output');
+  assert.ok(!JSON.stringify(await call('analyse')).includes('acc-sam'), 'and out of the page');
   assert.ok(r.checks.every((c: any) => typeof c.pointsAtStake === 'number'));
   assert.match(r.fastestPath, /blocked work \(SHIP-2, \+15\)/);
   const panel = await be.handler({ call: { functionKey: 'issueRole' }, context: { cloudId: 'cloud-1', extension: { issue: { key: 'SHIP-2' }, project: { key: 'SHIP' } } } });
