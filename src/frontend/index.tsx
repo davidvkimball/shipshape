@@ -6,6 +6,7 @@ import ForgeReconciler, {
   Heading,
   Inline,
   LineChart,
+  Link,
   Lozenge,
   ProgressBar,
   SectionMessage,
@@ -23,6 +24,7 @@ import ForgeReconciler, {
   xcss,
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { issueUrl, searchUrl } from '../core/links';
 import type { CheckResult, ReadinessReport, ReleaseVersion, Verdict } from '../core/types';
 import type { ReleaseNotes } from '../core/notes';
 import type { Snapshot, Trend } from '../core/history';
@@ -59,6 +61,30 @@ const card = xcss({
   borderRadius: 'border.radius',
 });
 
+/** The issues behind a check, each a link to the issue, plus one link that lists them all in Jira search. */
+function IssueLinks({ keys }: { keys: string[] }) {
+  const shown = keys.slice(0, 12);
+  const all = keys.length > 1 ? searchUrl(keys) : undefined;
+  return (
+    <Inline space="space.100" shouldWrap alignBlock="center">
+      {shown.map((k) => {
+        const url = issueUrl(k);
+        return url ? (
+          <Link key={k} href={url}>
+            {k}
+          </Link>
+        ) : (
+          <Text key={k} size="small">
+            {k}
+          </Text>
+        );
+      })}
+      {keys.length > shown.length && <Text size="small">{`and ${keys.length - shown.length} more`}</Text>}
+      {all && <Link href={all}>{`Open all ${keys.length} in Jira`}</Link>}
+    </Inline>
+  );
+}
+
 function CheckRow({ check }: { check: CheckResult }) {
   return (
     <Box xcss={card}>
@@ -72,7 +98,7 @@ function CheckRow({ check }: { check: CheckResult }) {
           </Text>
         </Inline>
         <Text>{check.detail}</Text>
-        {check.issueKeys.length > 0 && <Text size="small">{`${check.issueKeys.slice(0, 12).join(', ')}${check.issueKeys.length > 12 ? ` and ${check.issueKeys.length - 12} more` : ''}`}</Text>}
+        {check.issueKeys.length > 0 && <IssueLinks keys={check.issueKeys} />}
       </Stack>
     </Box>
   );

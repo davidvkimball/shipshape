@@ -264,3 +264,12 @@ test('code check skip reason depends on whether anything is done', async () => {
   assert.match(codeCheckSkipReason([{ ...base, key: 'A-1', statusCategory: 'new' }]), /until an issue/);
   assert.match(codeCheckSkipReason([{ ...base, key: 'A-1', statusCategory: 'done' }]), /no pull requests are linked/);
 });
+
+test('issue links are relative, encoded and only for real issue keys', async () => {
+  const { issueUrl, searchUrl } = await import('../src/core/links.ts');
+  assert.equal(issueUrl('SHIP-12'), '/browse/SHIP-12');
+  assert.equal(issueUrl('ship-12'), undefined);
+  assert.equal(issueUrl('SHIP-12" onclick'), undefined);
+  assert.equal(searchUrl(['SHIP-2', 'SHIP-3', 'SHIP-2', 'bad key']), `/issues/?jql=${encodeURIComponent('key in (SHIP-2, SHIP-3) ORDER BY priority DESC')}`);
+  assert.equal(searchUrl(['nope']), undefined);
+});
