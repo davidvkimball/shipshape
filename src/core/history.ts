@@ -52,7 +52,26 @@ export function addSnapshot(history: Snapshot[], report: ReadinessReport): Snaps
     risks: riskKeys(report),
   };
   const kept = history.filter((h) => h.date !== snap.date);
-  return [...kept, snap].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_SNAPSHOTS);
+  return fitHistory([...kept, snap].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_SNAPSHOTS));
+}
+
+/**
+ * Forge's key-value store caps one value at 240 KiB, and a big release (60 days, up to 100 issue
+ * keys per check) can pass that, after which every save would fail. Keep the history under a
+ * budget: drop the issue keys from the oldest snapshots first (only recent days are compared),
+ * then, if it is still too big, the oldest snapshots themselves. Scores and verdicts stay.
+ */
+export const HISTORY_BUDGET = 180_000;
+
+export function fitHistory(history: Snapshot[], budget = HISTORY_BUDGET): Snapshot[] {
+  const size = (h: Snapshot[]) => new TextEncoder().encode(JSON.stringify(h)).length;
+  if (size(history) <= budget) return history;
+  const out = history.map((h) => ({ ...h }));
+  for (let i = 0; i < out.length - 1 && size(out) > budget; i++) {
+    if (out[i].risks) delete out[i].risks;
+  }
+  while (out.length > 1 && size(out) > budget) out.shift();
+  return out;
 }
 
 function shortDate(iso: string): string {

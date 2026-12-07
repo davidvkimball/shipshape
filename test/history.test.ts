@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addSnapshot, paceOf, sampleHistory, trendOf, MAX_SNAPSHOTS, type Snapshot } from '../src/core/history.ts';
+import { addSnapshot, fitHistory, paceOf, sampleHistory, trendOf, HISTORY_BUDGET, MAX_SNAPSHOTS, type Snapshot } from '../src/core/history.ts';
 import type { ReadinessReport } from '../src/core/types.ts';
 
 function report(at: string, score: number): ReadinessReport {
@@ -82,4 +82,26 @@ test('pace: two weeks by date, one kind of snapshot, honest wording', () => {
   assert.match(paceOf(mixed, null) ?? '', /about 2 points a day/);
   assert.match(paceOf([day('2026-12-01', 70), day('2026-12-02', 71), day('2026-12-03', 72)], null) ?? '', /about 1 point a day\)/);
   assert.match(paceOf([day('2026-12-01', 50), day('2026-12-02', 50), day('2026-12-03', 50), day('2026-12-04', 51)], null) ?? '', /barely climbing/);
+});
+
+test('a big release\'s history stays under the storage budget: old issue keys go first, then old days', () => {
+  const keys = (n: number) => Array.from({ length: 100 }, (_, i) => `BIGPROJECT-${n * 1000 + i}`);
+  const risks = () => Object.fromEntries(['blockers', 'urgent-open', 'open-bugs', 'unmerged', 'unassigned', 'stale', 'acceptance'].map((c, j) => [c, keys(j)]));
+  const history: Snapshot[] = Array.from({ length: MAX_SNAPSHOTS }, (_, i) => {
+    const date = new Date(Date.UTC(2026, 9, 1 + i)).toISOString().slice(0, 10);
+    return { date, at: `${date}T10:00:00.000Z`, score: 40 + (i % 50), verdict: 'hold', done: i, issues: 120, risks: risks() };
+  });
+  assert.ok(JSON.stringify(history).length > 240 * 1024, 'the unfitted history is over the store limit');
+  const fitted = fitHistory(history);
+  assert.ok(new TextEncoder().encode(JSON.stringify(fitted)).length <= HISTORY_BUDGET);
+  assert.equal(fitted.length, MAX_SNAPSHOTS, 'every day kept: dropping old keys was enough');
+  assert.ok(fitted.at(-1)!.risks && fitted.at(-2)!.risks, 'recent days keep their issue keys');
+  assert.equal(fitted[0].risks, undefined);
+  assert.deepEqual(fitted.map((h) => h.score), history.map((h) => h.score));
+  assert.ok(history[0].risks, 'input not changed');
+  // A tiny budget drops whole old days, never the newest.
+  const tiny = fitHistory(history, 2_000);
+  assert.ok(tiny.length >= 1 && tiny.at(-1)!.date === history.at(-1)!.date);
+  // Small histories come back as they are.
+  assert.equal(fitHistory(history.slice(0, 2)).length, 2);
 });
