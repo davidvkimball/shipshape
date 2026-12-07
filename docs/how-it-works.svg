@@ -26,32 +26,32 @@
   <text x="600" y="295" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">SHIPSHAPE CORE</text>
   <g fill="#FFFFFF" font-size="27" font-weight="300">
     <text x="600" y="370">9 explainable checks</text>
-    <text x="600" y="430">Score 0 to 100</text>
-    <text x="600" y="490">Ship it, Almost, Hold</text>
-    <text x="600" y="550">Release notes draft</text>
+    <text x="600" y="430">Score from a points table</text>
+    <text x="600" y="490">Fastest path to Ship it</text>
+    <text x="600" y="550">What changed, by issue</text>
   </g>
   <text x="600" y="610" fill="#DCFFF1" font-size="22">one tested TypeScript core</text>
 
   <rect x="570" y="670" width="360" height="190" fill="#6E5DC6"/>
   <text x="600" y="725" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">FORGE STORAGE</text>
-  <text x="600" y="785" fill="#FFFFFF" font-size="27" font-weight="300">Daily score history</text>
+  <text x="600" y="785" fill="#FFFFFF" font-size="27" font-weight="300">Daily snapshot (scheduled)</text>
   <text x="600" y="835" fill="#FFFFFF" font-size="27" font-weight="300">Team rules per project</text>
 
   <!-- Column 3: surfaces -->
   <g font-size="27" font-weight="300">
     <rect x="1060" y="240" width="360" height="130" fill="#FFFFFF"/>
     <text x="1090" y="292" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">PROJECT PAGE</text>
-    <text x="1090" y="340" fill="#44546F">Score, checks, notes, trend</text>
+    <text x="1090" y="340" fill="#44546F">Score, path, notes, trend</text>
     <rect x="1060" y="390" width="360" height="130" fill="#FFFFFF"/>
     <text x="1090" y="442" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">ISSUE PANEL</text>
-    <text x="1090" y="490" fill="#44546F">Is this issue holding it up?</text>
+    <text x="1090" y="490" fill="#44546F">Blocked by? Blocking?</text>
     <rect x="1060" y="540" width="360" height="130" fill="#FFFFFF"/>
     <text x="1090" y="592" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">ROVO AGENT</text>
-    <text x="1090" y="640" fill="#44546F">Go or no-go, in 120 words</text>
+    <text x="1090" y="640" fill="#44546F">Go or no-go, nudges</text>
     <rect x="1060" y="690" width="360" height="170" fill="#E2B203"/>
-    <text x="1090" y="742" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">CONFLUENCE</text>
-    <text x="1090" y="790" fill="#172B4D">Release notes page,</text>
-    <text x="1090" y="830" fill="#172B4D">published by the agent</text>
+    <text x="1090" y="742" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">CONFLUENCE + JIRA</text>
+    <text x="1090" y="790" fill="#172B4D">Release notes page;</text>
+    <text x="1090" y="830" fill="#172B4D">Jira comments, approved</text>
   </g>
 
   <g stroke="#9FB3C8" stroke-width="4" fill="none" marker-end="url(#a)">
