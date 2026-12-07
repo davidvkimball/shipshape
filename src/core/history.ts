@@ -177,6 +177,39 @@ function list(items: RiskChange[], max = 4): string {
  * What changed since the last real check on an earlier day: which issues stopped or started
  * being a risk, per check. Only checks that ran both times are compared, and sample days are ignored.
  */
+/**
+ * Which issues stopped or started being a risk, per compared check, between stored risk keys
+ * (from riskKeys) and a newer report. Checks missing on either side, or stored cut short, are skipped.
+ */
+export function diffRisks(before: Record<string, string[]>, report: ReadinessReport): { cleared: RiskChange[]; added: RiskChange[] } {
+  const now = riskKeys(report);
+  const titles = new Map(report.checks.map((c) => [c.id, c.title]));
+  const cleared: RiskChange[] = [];
+  const added: RiskChange[] = [];
+  for (const id of COMPARED_CHECKS) {
+    const was = before[id];
+    const after = now[id];
+    if (!was || !after || was.length >= MAX_KEYS || after.length >= MAX_KEYS) continue;
+    const check = titles.get(id) ?? id;
+    for (const key of was) if (!after.includes(key)) cleared.push({ key, check });
+    for (const key of after) if (!was.includes(key)) added.push({ key, check });
+  }
+  return { cleared, added };
+}
+
+/** "Since <label>: score up 3; cleared SHIP-7 (Owners); new SHIP-9 (Blocked work)." */
+function describeChanges(label: string, scoreChange: number, cleared: RiskChange[], added: RiskChange[]): string {
+  const parts: string[] = [];
+  if (cleared.length) parts.push(`cleared ${list(cleared)}`);
+  if (added.length) parts.push(`new ${list(added)}`);
+  const score = scoreChange === 0 ? 'score unchanged' : `score ${scoreChange > 0 ? 'up' : 'down'} ${Math.abs(scoreChange)}`;
+  return `Since ${label}: ${score}${parts.length ? `; ${parts.join('; ')}` : '; no risks came or went'}.`;
+}
+
+/**
+ * What changed since the last real check on an earlier day: which issues stopped or started
+ * being a risk, per check. Only checks that ran both times are compared, and sample days are ignored.
+ */
 export function changesSince(history: Snapshot[], report: ReadinessReport): Changes | null {
   const today = report.generatedAt.slice(0, 10);
   // Only a person's earlier check, at least 12 hours old: sample days and the app's daily
@@ -184,23 +217,18 @@ export function changesSince(history: Snapshot[], report: ReadinessReport): Chan
   const cutoff = Date.parse(report.generatedAt) - 12 * 3_600_000;
   const prev = [...history].reverse().find((h) => h.date < today && !h.sample && !h.auto && h.risks && Date.parse(h.at) <= cutoff);
   if (!prev?.risks) return null;
-  const now = riskKeys(report);
-  const titles = new Map(report.checks.map((c) => [c.id, c.title]));
-  const cleared: RiskChange[] = [];
-  const added: RiskChange[] = [];
-  for (const id of COMPARED_CHECKS) {
-    const before = prev.risks[id];
-    const after = now[id];
-    if (!before || !after || before.length >= MAX_KEYS || after.length >= MAX_KEYS) continue;
-    const check = titles.get(id) ?? id;
-    for (const key of before) if (!after.includes(key)) cleared.push({ key, check });
-    for (const key of after) if (!before.includes(key)) added.push({ key, check });
-  }
+  const { cleared, added } = diffRisks(prev.risks, report);
   const scoreChange = report.score - prev.score;
-  const parts: string[] = [];
-  if (cleared.length) parts.push(`cleared ${list(cleared)}`);
-  if (added.length) parts.push(`new ${list(added)}`);
-  const score = scoreChange === 0 ? 'score unchanged' : `score ${scoreChange > 0 ? 'up' : 'down'} ${Math.abs(scoreChange)}`;
-  const summary = `Since ${shortDate(prev.date)}: ${score}${parts.length ? `; ${parts.join('; ')}` : '; no risks came or went'}.`;
+  const summary = describeChanges(shortDate(prev.date), scoreChange, cleared, added);
   return { since: prev.date, scoreChange, cleared, added, summary };
+}
+
+/**
+ * What changed within one session: the page's previous check of the same release against this one.
+ * `time` is the earlier check's local time ("14:05"), passed in so this stays pure.
+ */
+export function sessionChanges(prev: ReadinessReport, report: ReadinessReport, time: string): string | null {
+  if (prev.version.id !== report.version.id) return null;
+  const { cleared, added } = diffRisks(riskKeys(prev), report);
+  return describeChanges(`your check at ${time}`, report.score - prev.score, cleared, added);
 }

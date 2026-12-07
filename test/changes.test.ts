@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changesSince, riskKeys, MAX_KEYS } from '../src/core/history.ts';
+import { changesSince, diffRisks, riskKeys, sessionChanges, MAX_KEYS } from '../src/core/history.ts';
 import type { Snapshot } from '../src/core/history.ts';
 import type { CheckResult, ReadinessReport } from '../src/core/types.ts';
 
@@ -45,4 +45,22 @@ test('changesSince never compares with the app\'s daily snapshots, cut-short lis
   const many = Array.from({ length: MAX_KEYS }, (_, i) => `A-${i + 100}`);
   const c = changesSince([snap('2026-12-04', 50, { blockers: many })], now)!;
   assert.deepEqual([c.cleared, c.added], [[], []], 'a cut-short list is not compared');
+});
+
+test('diffRisks: cleared and new keys per compared check; missing or cut-short checks are skipped', () => {
+  const now = report(50, [check('blockers', 'pass', [], 'Blocked work'), check('unassigned', 'warn', ['A-2', 'A-4'], 'Owners'), check('unmerged', 'skip'), check('stale', 'warn', ['A-5'], 'Stale work'), check('unfinished', 'warn', ['A-9'])]);
+  const big = Array.from({ length: MAX_KEYS }, (_, i) => `B-${i}`);
+  const d = diffRisks({ blockers: ['A-1'], unassigned: ['A-2'], unmerged: ['A-3'], stale: big }, now);
+  assert.deepEqual(d.cleared, [{ key: 'A-1', check: 'Blocked work' }]);
+  assert.deepEqual(d.added, [{ key: 'A-4', check: 'Owners' }]);
+  assert.deepEqual(diffRisks({}, now), { cleared: [], added: [] });
+});
+
+test('sessionChanges compares two checks of the same release in one session', () => {
+  const before = report(30, [check('blockers', 'fail', ['A-1'], 'Blocked work'), check('unassigned', 'warn', ['A-2'], 'Owners')], '2026-12-06T10:00:00Z');
+  const after = report(45, [check('blockers', 'pass', [], 'Blocked work'), check('unassigned', 'warn', ['A-2'], 'Owners')], '2026-12-06T10:20:00Z');
+  assert.equal(sessionChanges(before, after, '10:00'), 'Since your check at 10:00: score up 15; cleared A-1 (Blocked work).');
+  assert.equal(sessionChanges(after, after, '10:20'), 'Since your check at 10:20: score unchanged; no risks came or went.');
+  const other = { ...after, version: { ...after.version, id: '2' } };
+  assert.equal(sessionChanges(before, other, '10:00'), null);
 });

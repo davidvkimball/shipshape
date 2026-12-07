@@ -31,7 +31,7 @@ import { scoreRules, type FastestPath } from '../core/readiness';
 import type { CheckResult, ReadinessReport, ReleaseVersion, Verdict } from '../core/types';
 import type { ReleaseNotes } from '../core/notes';
 import type { Snapshot, Trend } from '../core/history';
-import type { Changes } from '../core/history';
+import { sessionChanges, type Changes } from '../core/history';
 
 interface AnalyseResult {
   versions?: ReleaseVersion[];
@@ -241,6 +241,9 @@ function App() {
   // Only the newest request may update the page, so a slow earlier answer
   // never overwrites the release the user just picked.
   const latest = useRef(0);
+  // The page's previous check, so a re-check in the same session can say what changed.
+  const lastReport = useRef<ReadinessReport | undefined>(undefined);
+  const [sessionLine, setSessionLine] = useState<string | null>(null);
 
   const load = async (id?: string) => {
     if (!projectKey) return;
@@ -248,7 +251,14 @@ function App() {
     setLoading(true);
     try {
       const r = (await invoke('analyse', { projectKey, versionId: id })) as AnalyseResult;
-      if (ticket === latest.current) setResult(r);
+      if (ticket === latest.current) {
+        const prev = lastReport.current;
+        const at = prev ? new Date(prev.generatedAt) : undefined;
+        const time = at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
+        setSessionLine(prev && r.report && !r.changes ? sessionChanges(prev, r.report, time) : null);
+        if (r.report) lastReport.current = r.report;
+        setResult(r);
+      }
     } catch (e) {
       if (ticket === latest.current) setResult({ error: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -373,7 +383,7 @@ function App() {
           <SectionMessage appearance={VERDICT[report.verdict].message} title={`${report.version.name}: ${VERDICT[report.verdict].label}, ${report.score}/100`}>
             <Text>{report.headline}</Text>
             {/* Real trends only here; sample days are explained on the History tab. */}
-            {result?.changes ? <Text>{result.changes.summary}</Text> : result?.trend && !result.trend.fromSample && <Text>{result.trend.summary}</Text>}
+            {result?.changes ? <Text>{result.changes.summary}</Text> : sessionLine ? <Text>{sessionLine}</Text> : result?.trend && !result.trend.fromSample && <Text>{result.trend.summary}</Text>}
           </SectionMessage>
           {result?.pathSteps && <PathList path={result.pathSteps} />}
           {result?.cut && <CutLine cut={result.cut} />}
