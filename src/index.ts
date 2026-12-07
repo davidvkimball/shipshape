@@ -2,7 +2,7 @@ import Resolver from '@forge/resolver';
 import { buildReleaseNotes } from './core/notes';
 import { pickVersion } from './core/map';
 import { codeCheckSkipReason, fastestPath, issueRole, pathSummary, scoreRelease, scoreRules } from './core/readiness';
-import { trendOf } from './core/history';
+import { paceOf, trendOf } from './core/history';
 import { changesSince } from './core/history';
 import { addComment, findRecentReleaseProject, getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
 import { planNudges } from './core/nudge';
@@ -34,7 +34,7 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   const history = await recordSnapshot(projectKey, report);
   // Unreleased releases someone looks at get a daily snapshot from the scheduled check.
   if (!version.released) await trackRelease(projectKey, version.id);
-  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
+  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), pace: version.released ? undefined : paceOf(history, version.releaseDate), changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
 }
 
 // ---- UI resolver (Jira project page) ----
@@ -257,6 +257,7 @@ export async function checkReadiness(payload: ActionPayload, context?: ActionCon
     verdict: report.verdict,
     headline: report.headline,
     trend: result.trend?.summary ?? 'First check for this release, no trend yet.',
+    ...(result.pace ? { pace: result.pace } : {}),
     sinceLastCheck: result.changes?.summary ?? 'No earlier check on another day to compare with.',
     totals: report.totals,
     checks: report.checks.filter((c) => c.level !== 'skip').map(({ title, level, detail, issueKeys, penalty }) => ({ title, level, detail, issueKeys, pointsAtStake: penalty })),

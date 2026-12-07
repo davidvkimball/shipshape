@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { addSnapshot, sampleHistory, trendOf, MAX_SNAPSHOTS, type Snapshot } from '../src/core/history.ts';
+import { addSnapshot, paceOf, sampleHistory, trendOf, MAX_SNAPSHOTS, type Snapshot } from '../src/core/history.ts';
 import type { ReadinessReport } from '../src/core/types.ts';
 
 function report(at: string, score: number): ReadinessReport {
@@ -52,4 +52,23 @@ test('sample history: four earlier days, marked sample, replaced by a real check
   h = addSnapshot(h, report('2026-12-05T09:00:00Z', 30));
   assert.equal(h.find((s) => s.date === '2026-12-05')!.sample, undefined, 'a real check replaces the sample day');
   assert.equal(trendOf(addSnapshot([], report('2026-12-06T09:00:00Z', 1)).concat(addSnapshot([], report('2026-12-07T09:00:00Z', 5))))!.fromSample, false);
+});
+
+const day = (date: string, score: number, sample?: boolean): Snapshot => ({ date, at: `${date}T12:00:00.000Z`, score, verdict: 'hold', done: 1, issues: 10, ...(sample ? { sample } : {}) });
+
+test('pace: a straight line through daily scores, compared with the release date', () => {
+  const h = [day('2026-12-01', 40), day('2026-12-02', 45), day('2026-12-03', 50), day('2026-12-04', 55)];
+  // 5 points a day from 55: 30 more points is 6 days, Dec 10.
+  assert.equal(paceOf(h, '2026-12-08'), 'At this pace (about 5 points a day) the score reaches 85, the Ship it line, around Dec 10, 2 days after the release date (Dec 8).');
+  assert.equal(paceOf(h, '2026-12-11'), 'At this pace (about 5 points a day) the score reaches 85, the Ship it line, around Dec 10, 1 day before the release date (Dec 11).');
+  assert.equal(paceOf(h, '2026-12-10')?.endsWith(', on the release date.'), true);
+  assert.equal(paceOf(h, null), 'At this pace (about 5 points a day) the score reaches 85, the Ship it line, around Dec 10.');
+});
+
+test('pace: nothing to say with too little history or once over the line; flat and slow are named', () => {
+  assert.equal(paceOf([day('2026-12-01', 40), day('2026-12-02', 45)], null), undefined);
+  assert.equal(paceOf([day('2026-12-01', 70), day('2026-12-02', 80), day('2026-12-03', 90)], null), undefined);
+  assert.match(paceOf([day('2026-12-01', 50), day('2026-12-02', 48), day('2026-12-03', 50)], null) ?? '', /not climbing: it needs 35 more points/);
+  // Sample days are named; a gap between checks counts as days, not as one step.
+  assert.match(paceOf([day('2026-11-01', 10, true), day('2026-11-11', 15, true), day('2026-11-21', 20)], null) ?? '', /under 1 point a day, counting sample days/);
 });

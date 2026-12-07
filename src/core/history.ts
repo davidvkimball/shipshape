@@ -77,6 +77,45 @@ export function trendOf(history: Snapshot[]): Trend | null {
   return { firstDate: first.date, firstScore: first.score, change, summary, fromSample };
 }
 
+/** The score where Ship it starts (it also needs no failing check). */
+export const SHIP_LINE = 85;
+const DAY_MS = 86_400_000;
+const dayNumber = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY_MS);
+
+/**
+ * "At this pace" forecast: a straight line through the last two weeks of daily scores, and the day it
+ * crosses the Ship it line, compared with the release date. Nothing with fewer than three days of
+ * history, or once the score is already over the line. Sample days are named when they are counted.
+ */
+export function paceOf(history: Snapshot[], releaseDate?: string | null): string | undefined {
+  const recent = history.slice(-14);
+  if (recent.length < 3) return undefined;
+  const last = recent[recent.length - 1];
+  if (last.score >= SHIP_LINE) return undefined;
+  const xs = recent.map((s) => dayNumber(s.date));
+  const ys = recent.map((s) => s.score);
+  const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+  const mx = mean(xs);
+  const my = mean(ys);
+  const sxx = xs.reduce((a, x) => a + (x - mx) ** 2, 0);
+  if (sxx === 0) return undefined;
+  const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sxx;
+  const sample = recent.some((s) => s.sample) ? ', counting sample days' : '';
+  const gap = SHIP_LINE - last.score;
+  if (slope < 0.5) return `At this pace the score is not climbing${sample}: it needs ${gap} more points to reach ${SHIP_LINE}, the Ship it line.`;
+  const days = Math.ceil(gap / slope);
+  if (days > 90) return `At this pace (under 1 point a day${sample}) the score is more than three months from ${SHIP_LINE}, the Ship it line.`;
+  const target = new Date((dayNumber(last.date) + days) * DAY_MS).toISOString().slice(0, 10);
+  let line = `At this pace (about ${Math.max(1, Math.round(slope))} points a day${sample}) the score reaches ${SHIP_LINE}, the Ship it line, around ${shortDate(target)}`;
+  if (releaseDate) {
+    const late = dayNumber(target) - dayNumber(releaseDate);
+    const n = Math.abs(late);
+    const span = `${n} day${n === 1 ? '' : 's'}`;
+    line += late > 0 ? `, ${span} after the release date (${shortDate(releaseDate)})` : late < 0 ? `, ${span} before the release date (${shortDate(releaseDate)})` : ', on the release date';
+  }
+  return `${line}.`;
+}
+
 // ---- What changed since the last check ----
 
 /** Checks whose issue keys are worth comparing day to day ("unfinished" and "schedule" list all open work, so they would only add noise). */

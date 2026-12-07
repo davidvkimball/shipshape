@@ -39,6 +39,7 @@ interface AnalyseResult {
   notes?: ReleaseNotes;
   history?: Snapshot[];
   trend?: Trend | null;
+  pace?: string;
   changes?: Changes | null;
   path?: string;
   pathSteps?: FastestPath;
@@ -442,6 +443,7 @@ function App() {
                     colorAccessor="series"
                   />
                 )}
+                {result?.pace && <Text>{result.pace}</Text>}
                 {result?.history?.some((h) => h.auto) && (
                   <Text size="small">Days nobody opened Shipshape were recorded by the daily check, which cannot see pull requests, so it skips the Code merged check.</Text>
                 )}
