@@ -88,10 +88,13 @@ const dayNumber = (iso: string) => Math.round(Date.parse(`${iso}T00:00:00Z`) / D
  * history, or once the score is already over the line. Sample days are named when they are counted.
  */
 export function paceOf(history: Snapshot[], releaseDate?: string | null): string | undefined {
-  const recent = history.slice(-14);
+  const last = history[history.length - 1];
+  if (!last || last.score >= SHIP_LINE) return undefined;
+  // Two weeks by date, and only snapshots of the same kind as the latest: the daily check skips the
+  // Code merged check, so mixing its scores with people's checks would invent a rise or a fall.
+  const from = dayNumber(last.date) - 13;
+  const recent = history.filter((s) => dayNumber(s.date) >= from && Boolean(s.auto) === Boolean(last.auto));
   if (recent.length < 3) return undefined;
-  const last = recent[recent.length - 1];
-  if (last.score >= SHIP_LINE) return undefined;
   const xs = recent.map((s) => dayNumber(s.date));
   const ys = recent.map((s) => s.score);
   const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
@@ -102,11 +105,11 @@ export function paceOf(history: Snapshot[], releaseDate?: string | null): string
   const slope = xs.reduce((a, x, i) => a + (x - mx) * (ys[i] - my), 0) / sxx;
   const sample = recent.some((s) => s.sample) ? ', counting sample days' : '';
   const gap = SHIP_LINE - last.score;
-  if (slope < 0.5) return `At this pace the score is not climbing${sample}: it needs ${gap} more points to reach ${SHIP_LINE}, the Ship it line.`;
+  if (slope < 0.5) return `At this pace the score is ${slope > 0 ? 'barely' : 'not'} climbing${sample}: it needs ${gap} more points to reach ${SHIP_LINE}, the Ship it line.`;
   const days = Math.ceil(gap / slope);
   if (days > 90) return `At this pace (under 1 point a day${sample}) the score is more than three months from ${SHIP_LINE}, the Ship it line.`;
   const target = new Date((dayNumber(last.date) + days) * DAY_MS).toISOString().slice(0, 10);
-  let line = `At this pace (about ${Math.max(1, Math.round(slope))} points a day${sample}) the score reaches ${SHIP_LINE}, the Ship it line, around ${shortDate(target)}`;
+  let line = `At this pace (about ${Math.max(1, Math.round(slope)) === 1 ? '1 point' : `${Math.round(slope)} points`} a day${sample}) the score reaches ${SHIP_LINE}, the Ship it line, around ${shortDate(target)}`;
   if (releaseDate) {
     const late = dayNumber(target) - dayNumber(releaseDate);
     const n = Math.abs(late);

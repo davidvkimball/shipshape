@@ -70,5 +70,16 @@ test('pace: nothing to say with too little history or once over the line; flat a
   assert.equal(paceOf([day('2026-12-01', 70), day('2026-12-02', 80), day('2026-12-03', 90)], null), undefined);
   assert.match(paceOf([day('2026-12-01', 50), day('2026-12-02', 48), day('2026-12-03', 50)], null) ?? '', /not climbing: it needs 35 more points/);
   // Sample days are named; a gap between checks counts as days, not as one step.
-  assert.match(paceOf([day('2026-11-01', 10, true), day('2026-11-11', 15, true), day('2026-11-21', 20)], null) ?? '', /under 1 point a day, counting sample days/);
+  assert.match(paceOf([day('2026-12-01', 10, true), day('2026-12-07', 13, true), day('2026-12-13', 16)], null) ?? '', /under 1 point a day, counting sample days/);
+});
+
+test('pace: two weeks by date, one kind of snapshot, honest wording', () => {
+  // Old checks outside the two weeks are ignored, so this is too little history.
+  assert.equal(paceOf([day('2026-09-01', 10), day('2026-10-01', 20), day('2026-12-01', 40), day('2026-12-02', 45)], null), undefined);
+  // Daily-check snapshots (no Code merged check) are left out when the latest is a person's check.
+  const auto = (d: string, n: number): Snapshot => ({ ...day(d, n), auto: true });
+  const mixed = [auto('2026-12-01', 80), auto('2026-12-02', 80), day('2026-12-03', 60), day('2026-12-04', 62), day('2026-12-05', 64)];
+  assert.match(paceOf(mixed, null) ?? '', /about 2 points a day/);
+  assert.match(paceOf([day('2026-12-01', 70), day('2026-12-02', 71), day('2026-12-03', 72)], null) ?? '', /about 1 point a day\)/);
+  assert.match(paceOf([day('2026-12-01', 50), day('2026-12-02', 50), day('2026-12-03', 50), day('2026-12-04', 51)], null) ?? '', /barely climbing/);
 });
