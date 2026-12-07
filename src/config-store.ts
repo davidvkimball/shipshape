@@ -15,13 +15,17 @@ export async function getConfig(projectKey: string): Promise<ShipshapeConfig> {
 
 /** Only project admins may change settings. Checked as the calling user. */
 export async function canAdminister(projectKey: string): Promise<boolean> {
+  // Jira admins (ADMINISTER) can manage any project's releases even when the project's
+  // permission scheme does not list them, which is common on a fresh test site.
   const res = await api.asUser().requestJira(
-    route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=ADMINISTER_PROJECTS`,
+    route`/rest/api/3/mypermissions?projectKey=${projectKey}&permissions=ADMINISTER_PROJECTS,ADMINISTER`,
     { headers: { Accept: 'application/json' } },
   );
   if (!res.ok) return false;
-  const body = (await res.json()) as { permissions?: { ADMINISTER_PROJECTS?: { havePermission?: boolean } } };
-  return body.permissions?.ADMINISTER_PROJECTS?.havePermission === true;
+  const body = (await res.json()) as {
+    permissions?: { ADMINISTER_PROJECTS?: { havePermission?: boolean }; ADMINISTER?: { havePermission?: boolean } };
+  };
+  return body.permissions?.ADMINISTER_PROJECTS?.havePermission === true || body.permissions?.ADMINISTER?.havePermission === true;
 }
 
 export async function saveConfig(projectKey: string, raw: unknown): Promise<ShipshapeConfig> {
