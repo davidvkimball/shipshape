@@ -26,6 +26,7 @@ let createdPage: { title: string; body: { value: string } } | null = null;
 let graphMode: 'prs' | 'empty' = 'prs';
 const comments: { key: string; text: string }[] = [];
 let commentFailsFor = '';
+let recentProject = '';
 const g = globalThis as Record<string, unknown>;
 g.__fake = {
   calls: [] as string[],
@@ -37,7 +38,11 @@ g.__fake = {
       return { status: 201, body: { id: String(comments.length) } };
     }
     if (path.startsWith('/rest/api/3/project/SHIP/versions')) return { status: 200, body: [{ id: '10010', name: '2.4', releaseDate, released: false }, { id: '10001', name: '2.3', releaseDate: '2026-10-01', released: true }] };
-    if (path.startsWith('/rest/api/3/search/jql')) return { status: 200, body: { issues } };
+    if (path.startsWith('/rest/api/3/search/jql')) {
+      // Global Rovo chat: the project with the most recent work in an unreleased version.
+      if (JSON.parse(init?.body ?? '{}').jql?.includes('unreleasedVersions()')) return { status: 200, body: { issues: recentProject ? [{ key: `${recentProject}-9`, fields: { project: { key: recentProject } } }] : [] } };
+      return { status: 200, body: { issues } };
+    }
     if (path.startsWith('/rest/api/3/mypermissions')) return { status: 200, body: { permissions: { ADMINISTER_PROJECTS: { havePermission: admin } } } };
     if (path.startsWith('/rest/api/3/issue/SHIP-2')) return { status: 200, body: { fields: { fixVersions: [{ id: '10010', name: '2.4', releaseDate, released: false }] } } };
     return { status: 404, body: { message: `no fake for ${path}` } };
@@ -153,9 +158,32 @@ test('Rovo action uses the Jira context project and returns a compact result', a
   assert.ok(typeof r.score === 'number' && r.trend);
   assert.ok(r.checks.every((c: any) => !('penalty' in c)));
   const missing = await be.checkReadiness({});
-  assert.match(missing.error, /project key/);
+  assert.match(missing.error, /project key/, 'no project named, none remembered, nothing unreleased');
   const unknown = await be.checkReadiness({ projectKey: 'ship', version: '9.9' });
   assert.deepEqual(unknown.availableReleases, ['2.4', '2.3']);
+});
+
+test('global Rovo chat: no project in context falls back to the last checked, then the most recent release work', async () => {
+  // Nothing remembered for this user: pick the project with the most recent unreleased work.
+  recentProject = 'SHIP';
+  const recent = await be.checkReadiness({}, { accountId: 'judge-1' });
+  assert.equal(recent.release, '2.4');
+  assert.equal(recent.projectKey, 'SHIP');
+  assert.match(recent.projectNote, /most recent work/);
+  recentProject = '';
+  // The page remembers the project the user opened; the agent then uses it with no project named.
+  await be.handler({ call: { functionKey: 'analyse', payload: {} }, context: { ...pageContext, accountId: 'judge-2' } });
+  const last = await be.draftReleaseNotes({}, { principal: { accountId: 'judge-2' } });
+  assert.equal(last.projectKey, 'SHIP');
+  assert.match(last.projectNote, /last checked/);
+  assert.match(last.markdown, /SHIP-4/);
+  // A named project is used as is, with no note.
+  const named = await be.checkReadiness({ projectKey: 'ship' }, { accountId: 'judge-3' });
+  assert.equal(named.projectNote, undefined);
+  // A project that does not exist is never remembered.
+  await be.checkReadiness({ projectKey: 'NOPE' }, { accountId: 'judge-4' }).catch(() => undefined);
+  const after = await be.checkReadiness({}, { accountId: 'judge-4' });
+  assert.match(after.error, /project key/);
 });
 
 test('publish: agent markdown becomes an escaped Confluence page; bad space reports an error', async () => {

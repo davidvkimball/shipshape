@@ -39,6 +39,21 @@ export async function getReleaseIssues(versionId: string): Promise<ReleaseIssue[
   return issues;
 }
 
+/**
+ * The project of the most recently updated issue in any unreleased fix version the user can see.
+ * Used when the agent is asked from global Rovo chat, where there is no current project.
+ */
+export async function findRecentReleaseProject(): Promise<string | undefined> {
+  const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    method: 'POST',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jql: 'fixVersion in unreleasedVersions() ORDER BY updated DESC', fields: ['project'], maxResults: 1 }),
+  });
+  const page = await json<{ issues: { key: string; fields?: { project?: { key?: string } } }[] }>(res);
+  const issue = page.issues[0];
+  return issue ? (issue.fields?.project?.key ?? issue.key.split('-')[0]) : undefined;
+}
+
 export async function getIssueFixVersions(issueKey: string): Promise<ReleaseVersion[]> {
   const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}?fields=fixVersions`, {
     headers: { Accept: 'application/json' },

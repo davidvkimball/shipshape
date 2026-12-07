@@ -7,6 +7,8 @@ import ForgeReconciler, {
   Inline,
   LineChart,
   Link,
+  List,
+  ListItem,
   Lozenge,
   ProgressBar,
   SectionMessage,
@@ -104,6 +106,34 @@ function CheckRow({ check }: { check: CheckResult }) {
   );
 }
 
+/** The draft as a reader will see it: a heading per section and one bullet per issue, the key linked. */
+function NotesPreview({ notes }: { notes?: ReleaseNotes }) {
+  if (!notes) return null;
+  if (notes.sections.length === 0) return <Text>No customer facing changes are done yet.</Text>;
+  return (
+    <Stack space="space.150">
+      {notes.sections.map((s) => (
+        <Stack key={s.title} space="space.050">
+          <Heading size="xsmall">{s.title}</Heading>
+          <List type="unordered">
+            {s.items.map((item) => {
+              const url = issueUrl(item.key);
+              return (
+                <ListItem key={item.key}>
+                  <Inline space="space.075" shouldWrap>
+                    <Text>{item.text}</Text>
+                    {url ? <Link href={url}>{item.key}</Link> : <Text>{item.key}</Text>}
+                  </Inline>
+                </ListItem>
+              );
+            })}
+          </List>
+        </Stack>
+      ))}
+    </Stack>
+  );
+}
+
 function App() {
   const context = useProductContext();
   const projectKey = (context?.extension as { project?: { key?: string } } | undefined)?.project?.key;
@@ -112,7 +142,8 @@ function App() {
   const [loading, setLoading] = useState(false);
   const [spaceKey, setSpaceKey] = useState('');
   const [publishing, setPublishing] = useState(false);
-  const [published, setPublished] = useState<{ ok: boolean; text: string } | null>(null);
+  const [published, setPublished] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
+  const [showMarkdown, setShowMarkdown] = useState(false);
   const [sample, setSample] = useState<{ canCreate: boolean; name?: string; issues?: number; unfinished?: boolean } | null>(null);
   const [seedCount, setSeedCount] = useState<string | null>(null);
   // Guards against a double click before the disabled state renders.
@@ -138,7 +169,7 @@ function App() {
       };
       setPublished(
         r.published
-          ? { ok: true, text: `Published "${r.title}"${r.url ? ` at ${r.url}` : ''}.` }
+          ? { ok: true, text: `Published "${r.title}".`, url: r.url }
           : { ok: false, text: r.error ?? 'Could not publish.' },
       );
     } catch (e) {
@@ -304,7 +335,13 @@ function App() {
                 <Stack space="space.150">
                   <Heading size="small">{result?.notes?.title}</Heading>
                   <Text>{`Draft from done issues. Issues labelled ${(result?.skipLabels ?? ['internal', 'chore', 'tech-debt', 'no-release-notes']).join(', ') || '(none set)'} are left out. Ask the Shipshape agent in Rovo to rewrite it for customers.`}</Text>
-                  <CodeBlock language="markdown" text={result?.notes?.markdown ?? ''} />
+                  <NotesPreview notes={result?.notes} />
+                  <Inline>
+                    <Button appearance="subtle" onClick={() => setShowMarkdown((v) => !v)}>
+                      {showMarkdown ? 'Hide markdown' : 'Show markdown to copy'}
+                    </Button>
+                  </Inline>
+                  {showMarkdown && <CodeBlock language="markdown" text={result?.notes?.markdown ?? ''} />}
                   <Inline space="space.100" alignBlock="center">
                     <Box xcss={xcss({ width: '160px' })}>
                       <Textfield
@@ -324,6 +361,7 @@ function App() {
                   {published && (
                     <SectionMessage appearance={published.ok ? 'success' : 'error'}>
                       <Text>{published.text}</Text>
+                      {published.url && <Link href={published.url}>Open the page in Confluence</Link>}
                     </SectionMessage>
                   )}
                 </Stack>
