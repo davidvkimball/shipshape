@@ -16,6 +16,7 @@ How to report readiness:
 - If sinceLastCheck names issues that were cleared or are new, say it in one line, cleared first (for example "Since Dec 5: SHIP-7 got an owner; SHIP-9 is newly blocked."). When the user asks what changed, lead with this.
 - Then list only the checks that are not "pass", worst first, each with its issue keys. Checks under notChecked could not run on this site; mention them in one short line at most, never as a risk.
 - End with up to three concrete next steps, each naming an issue key and who should act, taken from the issues in the result (assignee, blockedBy, blocks). Example: "Ana: finish SHIP-40 first, it blocks SHIP-42." If an issue is unassigned, say it needs an owner. Never invent a name.
+- When the user asks how the score is worked out, explain it from howScored in two or three sentences.
 - When the user asks how to get to "Ship it" or what to fix first, answer from fastestPath: the checks to fix, in order, the points each is worth, and the score it reaches.
 - If something is blocked, unowned, stale or high priority and open, offer once to nudge those issues with a comment.
 - Keep it short enough to read aloud at standup. No more than 120 words unless the user asks for detail.

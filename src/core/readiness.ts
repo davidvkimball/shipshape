@@ -14,6 +14,41 @@ const MIN_DESCRIPTION = 40;
 const HIGH_PRIORITIES = new Set(['highest', 'blocker', 'critical', 'high']);
 const STORY_TYPES = new Set(['story', 'feature', 'new feature', 'improvement']);
 
+/**
+ * Points each check takes off 100: per issue, up to a cap. failAt: how many issues turn a
+ * warning into a failure. Shown on the page ("How the score works"), so the score is never a black box.
+ */
+export const POINTS = {
+  blockers: { perIssue: 15, cap: 30, failAt: 1 },
+  'urgent-open': { perIssue: 10, cap: 25, failAt: 2 },
+  unmerged: { perIssue: 8, cap: 20, failAt: 2 },
+  'open-bugs': { perIssue: 5, cap: 15, failAt: 4 },
+  acceptance: { perIssue: 3, cap: 10, failAt: 4 },
+  unassigned: { perIssue: 3, cap: 10, failAt: 3 },
+  stale: { perIssue: 2, cap: 10, failAt: 3 },
+  unfinished: { perIssue: 2, cap: 15 },
+  schedule: { late: 15, tight: 8 },
+  empty: 20,
+} as const;
+
+/** The scoring rules in plain words, built from POINTS. */
+export function scoreRules(): string[] {
+  const r = (title: string, p: { perIssue: number; cap: number }) => `${title}: ${p.perIssue} points per issue, at most ${p.cap}.`;
+  return [
+    'Every release starts at 100. Each check takes points off:',
+    r('Blocked work', POINTS.blockers),
+    r('High priority work still open', POINTS['urgent-open']),
+    r('Code merged (done in Jira, pull request still open)', POINTS.unmerged),
+    r('Open bugs', POINTS['open-bugs']),
+    r('Stories without acceptance criteria', POINTS.acceptance),
+    r('Open issues with no owner', POINTS.unassigned),
+    r('Stale open issues', POINTS.stale),
+    r('Unfinished work', POINTS.unfinished),
+    `Schedule: ${POINTS.schedule.late} if the release date has passed with work open, ${POINTS.schedule.tight} if it is 3 days or less away and under 80% done.`,
+    'Verdict: Ship it at 85 or more with no failing check; Hold under 60 or whenever work is blocked; Almost in between.',
+  ];
+}
+
 /** Most important first: this is the order checks are shown and the headline is picked. */
 const CHECK_ORDER = ['blockers', 'urgent-open', 'unmerged', 'schedule', 'open-bugs', 'empty', 'unassigned', 'stale', 'acceptance', 'unfinished'];
 const LEVEL_RANK: Record<CheckLevel, number> = { fail: 2, warn: 1, pass: 0, skip: -1 };
@@ -89,9 +124,7 @@ export function scoreRelease(
 
   checks.push(
     check('blockers', 'Blocked work', open.filter((i) => i.openBlockers.length > 0).map((i) => i.key), {
-      perIssue: 15,
-      cap: 30,
-      failAt: 1,
+      ...POINTS['blockers'],
       pass: 'Nothing in this release is waiting on another open issue.',
       problem: (n) => `${plural(n, 'issue is', 'issues are')} still blocked by open work.`,
     }),
@@ -103,9 +136,7 @@ export function scoreRelease(
       'High priority work still open',
       open.filter((i) => HIGH_PRIORITIES.has(i.priority.toLowerCase())).map((i) => i.key),
       {
-        perIssue: 10,
-        cap: 25,
-        failAt: 2,
+        ...POINTS['urgent-open'],
         pass: 'Every high priority item is done.',
         problem: (n) => `${plural(n, 'high priority issue is', 'high priority issues are')} not done yet.`,
       },
@@ -114,9 +145,7 @@ export function scoreRelease(
 
   checks.push(
     check('open-bugs', 'Open bugs', open.filter((i) => i.type.toLowerCase() === 'bug').map((i) => i.key), {
-      perIssue: 5,
-      cap: 15,
-      failAt: 4,
+      ...POINTS['open-bugs'],
       pass: 'No open bugs are tagged to this release.',
       problem: (n) => `${plural(n, 'bug is', 'bugs are')} still open in this release.`,
     }),
@@ -124,8 +153,8 @@ export function scoreRelease(
 
   checks.push(
     check('unfinished', 'Unfinished work', open.map((i) => i.key), {
-      perIssue: 2,
-      cap: 15,
+      perIssue: POINTS.unfinished.perIssue,
+      cap: POINTS.unfinished.cap,
       failAt: Math.max(4, Math.ceil(issues.length * 0.4)),
       pass: 'All work in the release is done.',
       problem: (n) => `${plural(n, 'issue is', 'issues are')} still in To Do or In Progress.`,
@@ -135,9 +164,7 @@ export function scoreRelease(
   if (options.pullRequests) {
     checks.push(
       check('unmerged', 'Code merged', unmergedDoneIssues(issues, options.pullRequests), {
-        perIssue: 8,
-        cap: 20,
-        failAt: 2,
+        ...POINTS['unmerged'],
         pass: 'Every done issue with a linked pull request has its code merged.',
         problem: (n) => `${plural(n, 'issue is', 'issues are')} done in Jira, but the pull request is still open.`,
       }),
@@ -154,9 +181,7 @@ export function scoreRelease(
         .filter((i) => STORY_TYPES.has(i.type.toLowerCase()) && !hasAcceptanceCriteria(i.descriptionText))
         .map((i) => i.key),
       {
-        perIssue: 3,
-        cap: 10,
-        failAt: 4,
+        ...POINTS['acceptance'],
         pass: 'Every story says what "done" looks like.',
         problem: (n) => `${plural(n, 'story has', 'stories have')} no acceptance criteria, so testers have to guess.`,
       },
@@ -165,9 +190,7 @@ export function scoreRelease(
 
   checks.push(
     check('unassigned', 'Owners', open.filter((i) => !i.assignee).map((i) => i.key), {
-      perIssue: 3,
-      cap: 10,
-      failAt: 3,
+      ...POINTS['unassigned'],
       pass: 'Every open issue has an owner.',
       problem: (n) => `${plural(n, 'open issue has', 'open issues have')} nobody assigned.`,
     }),
@@ -179,9 +202,7 @@ export function scoreRelease(
       'Stale work',
       open.filter((i) => daysBetween(new Date(i.updated), now) >= STALE_DAYS).map((i) => i.key),
       {
-        perIssue: 2,
-        cap: 10,
-        failAt: 3,
+        ...POINTS['stale'],
         pass: `Everything open has moved in the last ${STALE_DAYS} days.`,
         problem: (n) => `${plural(n, 'open issue has', 'open issues have')} not moved in ${STALE_DAYS}+ days.`,
       },
@@ -203,11 +224,11 @@ export function scoreRelease(
     let penalty = 0;
     if (!version.released && daysLeft < 0 && open.length > 0) {
       level = 'fail';
-      penalty = 15;
+      penalty = POINTS.schedule.late;
       detail = `Release date ${version.releaseDate} has passed with ${plural(open.length, 'issue', 'issues')} open.`;
     } else if (!version.released && daysLeft <= 3 && share < 0.8) {
       level = 'warn';
-      penalty = 8;
+      penalty = POINTS.schedule.tight;
       detail = `Release date is ${daysLeft <= 0 ? 'today' : `in ${plural(daysLeft, 'day', 'days')}`} and only ${Math.round(share * 100)}% of the work is done.`;
     }
     checks.push({ id: 'schedule', title: 'Schedule', level, detail, issueKeys: level === 'pass' ? [] : open.map((i) => i.key), penalty });
@@ -220,7 +241,7 @@ export function scoreRelease(
       level: 'warn',
       detail: 'No issues are tagged with this fix version yet.',
       issueKeys: [],
-      penalty: 20,
+      penalty: POINTS.empty,
     });
   }
 

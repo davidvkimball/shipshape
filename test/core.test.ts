@@ -374,3 +374,13 @@ test('details: blocked and blocking issues survive the 40 issue cap; done work i
   assert.match(issueRole(r, 'M-99').summary, /blocked by M-98/);
   assert.equal(r.details!['M-97']?.blockedBy.length ?? 0, 0);
 });
+
+test('"How the score works" is built from the same points the scorer uses', async () => {
+  const { POINTS, scoreRules } = await import('../src/core/readiness.ts');
+  const rules = scoreRules().join('\n');
+  assert.match(rules, new RegExp(`Blocked work: ${POINTS.blockers.perIssue} points per issue, at most ${POINTS.blockers.cap}`));
+  // One blocked issue costs exactly what the rules say (plus nothing else in this release).
+  const r = scoreRelease(version, [issue({ key: 'S-1' }), issue({ key: 'S-2', statusCategory: 'indeterminate', status: 'In Progress', openBlockers: ['X-1'] })], { now: NOW });
+  const blocked = r.checks.find((c) => c.id === 'blockers')!;
+  assert.equal(blocked.penalty, POINTS.blockers.perIssue);
+});

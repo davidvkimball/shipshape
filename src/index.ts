@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver';
 import { buildReleaseNotes } from './core/notes';
 import { pickVersion } from './core/map';
-import { codeCheckSkipReason, fastestPath, issueRole, pathSummary, scoreRelease } from './core/readiness';
+import { codeCheckSkipReason, fastestPath, issueRole, pathSummary, scoreRelease, scoreRules } from './core/readiness';
 import { trendOf } from './core/history';
 import { changesSince } from './core/history';
 import { addComment, findRecentReleaseProject, getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
@@ -259,6 +259,7 @@ export async function checkReadiness(payload: ActionPayload, context?: ActionCon
     totals: report.totals,
     checks: report.checks.filter((c) => c.level !== 'skip').map(({ title, level, detail, issueKeys, penalty }) => ({ title, level, detail, issueKeys, pointsAtStake: penalty })),
     fastestPath: result.path ?? 'Every check that costs points already passes.',
+    howScored: scoreRules().join(' '),
     // Owner, status and blockers of each flagged issue, so next steps can name who should act.
     issues: Object.fromEntries(Object.entries(report.details ?? {}).map(([k, d]) => [k, { summary: d.summary, status: d.status, assignee: d.assignee ?? 'unassigned', priority: d.priority, ...(d.blockedBy.length ? { blockedBy: d.blockedBy } : {}), ...(report.blocking?.[k]?.length ? { blocks: report.blocking[k] } : {}) }])),
     notChecked: report.checks.filter((c) => c.level === 'skip').map(({ title, detail }) => ({ title, detail })),

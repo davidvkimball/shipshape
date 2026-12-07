@@ -27,6 +27,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { issueUrl, searchUrl } from '../core/links';
+import { scoreRules } from '../core/readiness';
 import type { CheckResult, ReadinessReport, ReleaseVersion, Verdict } from '../core/types';
 import type { ReleaseNotes } from '../core/notes';
 import type { Snapshot, Trend } from '../core/history';
@@ -148,6 +149,7 @@ function App() {
   const [publishing, setPublishing] = useState(false);
   const [published, setPublished] = useState<{ ok: boolean; text: string; url?: string } | null>(null);
   const [showMarkdown, setShowMarkdown] = useState(false);
+  const [showRules, setShowRules] = useState(false);
   const [sample, setSample] = useState<{ canCreate: boolean; name?: string; issues?: number; unfinished?: boolean } | null>(null);
   const [seedCount, setSeedCount] = useState<string | null>(null);
   // Guards against a double click before the disabled state renders.
@@ -334,6 +336,18 @@ function App() {
                   {report.checks.map((c) => (
                     <CheckRow key={c.id} check={c} />
                   ))}
+                  <Inline>
+                    <Button appearance="subtle" onClick={() => setShowRules((v) => !v)}>
+                      {showRules ? 'Hide how the score works' : 'How the score works'}
+                    </Button>
+                  </Inline>
+                  {showRules && (
+                    <Stack space="space.050">
+                      {scoreRules().map((line) => (
+                        <Text key={line} size="small">{line}</Text>
+                      ))}
+                    </Stack>
+                  )}
                 </Stack>
               </Box>
             </TabPanel>
