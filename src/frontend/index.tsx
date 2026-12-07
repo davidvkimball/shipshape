@@ -27,7 +27,7 @@ import ForgeReconciler, {
 } from '@forge/react';
 import { invoke } from '@forge/bridge';
 import { issueUrl, searchUrl } from '../core/links';
-import { scoreRules } from '../core/readiness';
+import { scoreRules, type FastestPath } from '../core/readiness';
 import type { CheckResult, ReadinessReport, ReleaseVersion, Verdict } from '../core/types';
 import type { ReleaseNotes } from '../core/notes';
 import type { Snapshot, Trend } from '../core/history';
@@ -41,6 +41,7 @@ interface AnalyseResult {
   trend?: Trend | null;
   changes?: Changes | null;
   path?: string;
+  pathSteps?: FastestPath;
   skipLabels?: string[];
   noRelease?: boolean;
   error?: string;
@@ -108,6 +109,39 @@ function CheckRow({ check }: { check: CheckResult }) {
         {check.issueKeys.length > 0 && <IssueLinks keys={check.issueKeys} />}
       </Stack>
     </Box>
+  );
+}
+
+const LABEL: Record<Verdict, string> = { ship: 'Ship it', almost: 'Almost', hold: 'Hold' };
+
+/** The fastest way to Ship it as numbered steps: what to fix, which issues, how many points. */
+function PathList({ path }: { path: FastestPath }) {
+  return (
+    <Box xcss={card}>
+      <Stack space="space.050">
+        <Text>
+          <Strong>{`Fastest way to ${LABEL[path.target]}`}</Strong>
+        </Text>
+        {path.steps.map((s, i) => (
+          <Text key={s.title}>{`${i + 1}. ${s.title}${s.issueKeys.length ? ` (${s.issueKeys.slice(0, 4).join(', ')}${s.issueKeys.length > 4 ? ', ...' : ''})` : ''}${s.points ? `, +${s.points}` : ''}`}</Text>
+        ))}
+        <Text size="small">{`Score after: ${path.scoreAfter}`}</Text>
+      </Stack>
+    </Box>
+  );
+}
+
+/** Passed and skipped checks in one line each, so the cards are only the things to act on. */
+function QuietChecks({ checks }: { checks: CheckResult[] }) {
+  const passed = checks.filter((c) => c.level === 'pass').map((c) => c.title);
+  const skipped = checks.filter((c) => c.level === 'skip');
+  return (
+    <Stack space="space.050">
+      {passed.length > 0 && <Text size="small">{`Passed: ${passed.join(', ')}.`}</Text>}
+      {skipped.map((c) => (
+        <Text key={c.id} size="small">{`Skipped: ${c.title}. ${c.detail}`}</Text>
+      ))}
+    </Stack>
   );
 }
 
@@ -226,7 +260,7 @@ function App() {
     setSeeding(true);
     setSeedMessage(null);
     try {
-      type Seeded = { versionId?: string; done?: boolean; made?: number; total?: number; warnings?: string[]; error?: string };
+      type Seeded = { versionId?: string; blockedKey?: string; done?: boolean; made?: number; total?: number; warnings?: string[]; error?: string };
       const warnings = new Set<string>();
       let r: Seeded = {};
       // Each call does what fits in the resolver's time limit; keep going until the release is complete.
@@ -247,7 +281,9 @@ function App() {
         return;
       }
       setSample((s) => (s ? { ...s, unfinished: false } : s));
-      setSeedMessage(warnings.size ? [...warnings].join(' ') : null);
+      // Point a first-time visitor (often a judge) at the two best next steps.
+      const tryNext = r.blockedKey ? `Sample ready. Try this next: open ${r.blockedKey} to see why it holds the release, then ask the Shipshape agent in Rovo "What is the fastest way to get to Ship it?"` : 'Sample ready.';
+      setSeedMessage([tryNext, ...warnings].join(' '));
       // Picking the release loads it (see the effect above). Jira search can lag a moment
       // behind brand new issues, so check once more shortly after, unless the user moved on.
       const id = r.versionId!;
@@ -316,10 +352,10 @@ function App() {
         <>
           <SectionMessage appearance={VERDICT[report.verdict].message} title={`${report.version.name}: ${VERDICT[report.verdict].label}, ${report.score}/100`}>
             <Text>{report.headline}</Text>
-            {result?.trend && <Text>{result.trend.summary}</Text>}
-            {result?.changes && <Text>{result.changes.summary}</Text>}
-            {result?.path && <Text>{result.path}</Text>}
+            {/* Real trends only here; sample days are explained on the History tab. */}
+            {result?.changes ? <Text>{result.changes.summary}</Text> : result?.trend && !result.trend.fromSample && <Text>{result.trend.summary}</Text>}
           </SectionMessage>
+          {result?.pathSteps && <PathList path={result.pathSteps} />}
           <Stack space="space.100">
             <Text>{`${report.totals.done} of ${report.totals.issues} issues done, ${report.totals.inProgress} in progress, ${report.totals.todo} to do`}</Text>
             <ProgressBar ariaLabel="Share of release done" value={report.totals.issues ? report.totals.done / report.totals.issues : 0} />
@@ -333,9 +369,12 @@ function App() {
             <TabPanel>
               <Box xcss={xcss({ paddingTop: 'space.200', width: '100%' })}>
                 <Stack space="space.150">
-                  {report.checks.map((c) => (
-                    <CheckRow key={c.id} check={c} />
-                  ))}
+                  {report.checks
+                    .filter((c) => c.level === 'fail' || c.level === 'warn')
+                    .map((c) => (
+                      <CheckRow key={c.id} check={c} />
+                    ))}
+                  <QuietChecks checks={report.checks} />
                   <Inline>
                     <Button appearance="subtle" onClick={() => setShowRules((v) => !v)}>
                       {showRules ? 'Hide how the score works' : 'How the score works'}

@@ -44,7 +44,7 @@ modules:
       name: Check release readiness
       function: fn-check-readiness
       actionVerb: GET
-      description: Scores a Jira fix version from 0 to 100 and lists blocked work, open high priority issues, done issues whose pull request is not merged (from the Teamwork Graph), open bugs, missing acceptance criteria, unowned and stale issues, and schedule risk.
+      description: Scores a Jira fix version from 0 to 100 and lists blocked work, open high priority issues, done issues whose pull request is not merged (from the Teamwork Graph), open bugs, missing acceptance criteria, unowned and stale issues, and schedule risk. Also returns the owner and blockers of each flagged issue, the score trend, what changed since the last check (by issue key), the fastest path to Ship it with the points each fix is worth, and how the score is worked out.
       inputs:
         projectKey:
           title: Project key

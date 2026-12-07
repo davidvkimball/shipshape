@@ -34,7 +34,7 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   const history = await recordSnapshot(projectKey, report);
   // Unreleased releases someone looks at get a daily snapshot from the scheduled check.
   if (!version.released) await trackRelease(projectKey, version.id);
-  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), changes: changesSince(history, report), path: pathSummary(fastestPath(report)), skipLabels: config.skipLabels };
+  return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
 }
 
 // ---- UI resolver (Jira project page) ----
@@ -94,7 +94,9 @@ resolver.define('createSampleRelease', async ({ context }) => {
     // A new site has no history, so the History tab would be empty: add labelled sample days.
     if (r.done && r.versionId) await seedSampleHistory(projectKey, r.versionId, SAMPLE_ISSUES.length);
     const { progress: _omit, ...rest } = r;
-    return rest;
+    // The blocked sample issue, so the page can point a new visitor straight at it.
+    const blockedAt = SAMPLE_ISSUES.findIndex((i) => i.blockedBy);
+    return { ...rest, ...(r.done && blockedAt >= 0 && r.issueKeys?.[blockedAt] ? { blockedKey: r.issueKeys[blockedAt] } : {}) };
   } catch (e) {
     // Only remember an unfinished run if it actually changed something (not, say, a failed first read).
     if (progress.versionId) await kvs.set(key, { progress, done: false });

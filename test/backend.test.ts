@@ -402,6 +402,7 @@ test('empty project: admins can create the sample release, then it scores like a
     const seeded = await call('createSampleRelease', {}, emptyContext);
     assert.equal(seeded.created, true);
     assert.equal(seeded.issueKeys.length, 10);
+    assert.equal(seeded.blockedKey, 'EMPTY-6', 'the page points a new visitor at the blocked issue');
     assert.deepEqual(seeded.warnings, []);
     assert.equal(fake.created.filter((i) => i.fields.status.statusCategory.key === 'done').length, 7);
     assert.equal(fake.created.find((i) => i.fields.summary.startsWith('API: payment')).fields.assignee, null);
@@ -413,6 +414,8 @@ test('empty project: admins can create the sample release, then it scores like a
     const blockers = after.report.checks.find((c: any) => c.id === 'blockers');
     assert.equal(blockers.level, 'fail');
     assert.deepEqual(blockers.issueKeys, ['EMPTY-6'], 'gift cards story is blocked by the API task');
+    assert.equal(after.pathSteps.target, 'ship');
+    assert.equal(after.pathSteps.steps[0].title, 'Blocked work');
     // The History tab is not empty on a new site: labelled sample days, then today's real check.
     assert.equal(after.history.length, 5);
     assert.deepEqual(after.history.map((h: any) => Boolean(h.sample)), [true, true, true, true, false]);
