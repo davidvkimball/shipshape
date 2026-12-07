@@ -11,6 +11,8 @@ export interface Snapshot {
   sample?: boolean;
   /** Recorded by the daily scheduled check (as the app, no pull request data) rather than by a person. */
   auto?: boolean;
+  /** Issue keys flagged per check, for "what changed since" (see changes.ts). Missing on older and sample snapshots. */
+  risks?: Record<string, string[]>;
 }
 
 export interface Trend {
@@ -47,6 +49,7 @@ export function addSnapshot(history: Snapshot[], report: ReadinessReport): Snaps
     verdict: report.verdict,
     done: report.totals.done,
     issues: report.totals.issues,
+    risks: riskKeys(report),
   };
   const kept = history.filter((h) => h.date !== snap.date);
   return [...kept, snap].sort((a, b) => a.date.localeCompare(b.date)).slice(-MAX_SNAPSHOTS);
@@ -72,4 +75,67 @@ export function trendOf(history: Snapshot[]): Trend | null {
   const fromSample = Boolean(first.sample);
   if (fromSample) summary = `${summary.slice(0, -1)}, counting sample days.`;
   return { firstDate: first.date, firstScore: first.score, change, summary, fromSample };
+}
+
+// ---- What changed since the last check ----
+
+/** Checks whose issue keys are worth comparing day to day ("unfinished" and "schedule" list all open work, so they would only add noise). */
+export const COMPARED_CHECKS = ['blockers', 'urgent-open', 'open-bugs', 'unmerged', 'unassigned', 'stale', 'acceptance'] as const;
+const MAX_KEYS = 15;
+
+/** Issue keys flagged per check. A check that passed is stored with no keys; one that did not run is left out. */
+export function riskKeys(report: ReadinessReport): Record<string, string[]> {
+  const out: Record<string, string[]> = {};
+  for (const c of report.checks) {
+    if (!(COMPARED_CHECKS as readonly string[]).includes(c.id) || c.level === 'skip') continue;
+    out[c.id] = c.level === 'pass' ? [] : c.issueKeys.slice(0, MAX_KEYS);
+  }
+  return out;
+}
+
+export interface RiskChange {
+  key: string;
+  check: string;
+}
+
+export interface Changes {
+  since: string; // YYYY-MM-DD of the earlier check
+  scoreChange: number;
+  cleared: RiskChange[];
+  added: RiskChange[];
+  summary: string;
+}
+
+function list(items: RiskChange[], max = 4): string {
+  const shown = items.slice(0, max).map((c) => `${c.key} (${c.check})`);
+  return items.length > max ? `${shown.join(', ')} and ${items.length - max} more` : shown.join(', ');
+}
+
+/**
+ * What changed since the last real check on an earlier day: which issues stopped or started
+ * being a risk, per check. Only checks that ran both times are compared, and sample days are ignored.
+ */
+export function changesSince(history: Snapshot[], report: ReadinessReport): Changes | null {
+  const today = report.generatedAt.slice(0, 10);
+  const prev = [...history].reverse().find((h) => h.date < today && !h.sample && h.risks);
+  if (!prev?.risks) return null;
+  const now = riskKeys(report);
+  const titles = new Map(report.checks.map((c) => [c.id, c.title]));
+  const cleared: RiskChange[] = [];
+  const added: RiskChange[] = [];
+  for (const id of COMPARED_CHECKS) {
+    const before = prev.risks[id];
+    const after = now[id];
+    if (!before || !after) continue;
+    const check = titles.get(id) ?? id;
+    for (const key of before) if (!after.includes(key)) cleared.push({ key, check });
+    for (const key of after) if (!before.includes(key)) added.push({ key, check });
+  }
+  const scoreChange = report.score - prev.score;
+  const parts: string[] = [];
+  if (cleared.length) parts.push(`cleared ${list(cleared)}`);
+  if (added.length) parts.push(`new ${list(added)}`);
+  const score = scoreChange === 0 ? 'score unchanged' : `score ${scoreChange > 0 ? 'up' : 'down'} ${Math.abs(scoreChange)}`;
+  const summary = `Since ${shortDate(prev.date)}: ${score}${parts.length ? `; ${parts.join('; ')}` : '; no risks came or went'}.`;
+  return { since: prev.date, scoreChange, cleared, added, summary };
 }

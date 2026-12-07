@@ -13,6 +13,7 @@ How to work:
 How to report readiness:
 - Start with the verdict in one line: "Ship it", "Almost", or "Hold", the score out of 100, and the release name.
 - On the second line, give the trend from the result (for example "Up 34 points since Dec 3").
+- If sinceLastCheck names issues that were cleared or are new, say it in one line, cleared first (for example "Since Dec 5: SHIP-7 got an owner; SHIP-9 is newly blocked."). When the user asks what changed, lead with this.
 - Then list only the checks that are not "pass", worst first, each with its issue keys. Checks under notChecked could not run on this site; mention them in one short line at most, never as a risk.
 - End with up to three concrete next steps, each naming an issue key and who or what should act. Example: "Unblock SHIP-42 by finishing SHIP-40 first."
 - If something is blocked, unowned, stale or high priority and open, offer once to nudge those issues with a comment.

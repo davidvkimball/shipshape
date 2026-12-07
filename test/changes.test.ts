@@ -1,0 +1,39 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { changesSince, riskKeys } from '../src/core/history.ts';
+import type { Snapshot } from '../src/core/history.ts';
+import type { CheckResult, ReadinessReport } from '../src/core/types.ts';
+
+function check(id: string, level: CheckResult['level'], issueKeys: string[] = [], title = id): CheckResult {
+  return { id, title, level, detail: '', issueKeys, penalty: 0 };
+}
+function report(score: number, checks: CheckResult[], at = '2026-12-06T10:00:00Z'): ReadinessReport {
+  return { version: { id: '1', name: '2.4', releaseDate: null, released: false }, score, verdict: 'hold', headline: '', totals: { issues: 5, done: 2, inProgress: 2, todo: 1 }, checks, generatedAt: at };
+}
+const snap = (date: string, score: number, risks?: Record<string, string[]>, extra: Partial<Snapshot> = {}): Snapshot => ({ date, at: `${date}T10:00:00Z`, score, verdict: 'hold', done: 1, issues: 5, risks, ...extra });
+
+test('riskKeys keeps compared checks only; a skipped check is left out, a pass is empty', () => {
+  const r = riskKeys(report(40, [check('blockers', 'fail', ['A-1']), check('unfinished', 'warn', ['A-1', 'A-2']), check('unmerged', 'skip'), check('stale', 'pass')]));
+  assert.deepEqual(r, { blockers: ['A-1'], stale: [] });
+});
+
+test('changesSince names cleared and new risks against the last real check on an earlier day', () => {
+  const history = [
+    snap('2026-12-03', 20, { blockers: ['A-9'] }),
+    snap('2026-12-05', 30, { blockers: ['A-1'], unassigned: ['A-2'], unmerged: ['A-3'] }),
+    snap('2026-12-06', 31, { blockers: [] }), // today: ignored as "before"
+  ];
+  const now = report(45, [check('blockers', 'pass', [], 'Blocked work'), check('unassigned', 'warn', ['A-4'], 'Owners'), check('unmerged', 'skip')]);
+  const c = changesSince(history, now)!;
+  assert.equal(c.since, '2026-12-05');
+  assert.equal(c.scoreChange, 15);
+  assert.deepEqual(c.cleared, [{ key: 'A-1', check: 'Blocked work' }, { key: 'A-2', check: 'Owners' }]);
+  assert.deepEqual(c.added, [{ key: 'A-4', check: 'Owners' }]);
+  assert.equal(c.summary, 'Since Dec 5: score up 15; cleared A-1 (Blocked work), A-2 (Owners); new A-4 (Owners).');
+});
+
+test('changesSince ignores sample days and snapshots without risk data', () => {
+  assert.equal(changesSince([snap('2026-12-05', 30, { blockers: ['A-1'] }, { sample: true }), snap('2026-12-04', 25)], report(40, [])), null);
+  const flat = changesSince([snap('2026-12-05', 40, { stale: [] })], report(40, [check('stale', 'pass')]))!;
+  assert.equal(flat.summary, 'Since Dec 5: score unchanged; no risks came or went.');
+});

@@ -206,6 +206,21 @@ test('global Rovo chat: a remembered project that stopped working is forgotten, 
   assert.match(pub.projectNote, /SHIP, the project you last checked/);
 });
 
+test('what changed since the last check: page and agent both say which risks cleared or appeared', async () => {
+  const kv = (globalThis as any).__kvs as Map<string, unknown>;
+  const today = new Date().toISOString().slice(0, 10);
+  const yesterday = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+  // Yesterday SHIP-9 was unowned and SHIP-2 was not; today SHIP-2 is unowned and SHIP-9 is gone.
+  kv.set('history:SHIP:10010', [{ date: yesterday, at: `${yesterday}T10:00:00Z`, score: 10, verdict: 'hold', done: 1, issues: 4, risks: { unassigned: ['SHIP-9'], blockers: ['SHIP-2'] } }]);
+  const r = await call('analyse');
+  assert.equal(r.changes.since, yesterday);
+  assert.deepEqual(r.changes.cleared.map((c: any) => c.key), ['SHIP-9']);
+  assert.deepEqual(r.changes.added.map((c: any) => c.key), ['SHIP-2']);
+  assert.ok(r.history.find((h: any) => h.date === today).risks.blockers.includes('SHIP-2'), 'today stores its risks for tomorrow');
+  const agent = await be.checkReadiness({ projectKey: 'SHIP' });
+  assert.match(agent.sinceLastCheck, /cleared SHIP-9 \(Owners\); new SHIP-2 \(Owners\)/);
+});
+
 test('daily scheduled check: snapshots tracked releases nobody checked today, never replaces a person\'s check', async () => {
   const kv = (globalThis as any).__kvs as Map<string, unknown>;
   await call('analyse');

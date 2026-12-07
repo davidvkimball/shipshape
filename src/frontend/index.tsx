@@ -30,6 +30,7 @@ import { issueUrl, searchUrl } from '../core/links';
 import type { CheckResult, ReadinessReport, ReleaseVersion, Verdict } from '../core/types';
 import type { ReleaseNotes } from '../core/notes';
 import type { Snapshot, Trend } from '../core/history';
+import type { Changes } from '../core/history';
 
 interface AnalyseResult {
   versions?: ReleaseVersion[];
@@ -37,6 +38,7 @@ interface AnalyseResult {
   notes?: ReleaseNotes;
   history?: Snapshot[];
   trend?: Trend | null;
+  changes?: Changes | null;
   skipLabels?: string[];
   noRelease?: boolean;
   error?: string;
@@ -311,6 +313,7 @@ function App() {
           <SectionMessage appearance={VERDICT[report.verdict].message} title={`${report.version.name}: ${VERDICT[report.verdict].label}, ${report.score}/100`}>
             <Text>{report.headline}</Text>
             {result?.trend && <Text>{result.trend.summary}</Text>}
+            {result?.changes && <Text>{result.changes.summary}</Text>}
           </SectionMessage>
           <Stack space="space.100">
             <Text>{`${report.totals.done} of ${report.totals.issues} issues done, ${report.totals.inProgress} in progress, ${report.totals.todo} to do`}</Text>
