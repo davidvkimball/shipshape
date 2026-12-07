@@ -367,12 +367,22 @@ export function fastestPath(report: ReadinessReport): { nextVerdict?: FastestPat
     ? { title: 'Finish the remaining open work', points: openWork.reduce((n, c) => n + c.penalty, 0), issueKeys: [...new Set(openWork.flatMap((c) => c.issueKeys))] }
     : undefined;
 
+  // Blocked work clears when the blocking issues are done, so that step names the blockers.
+  const stepFor = (c: CheckResult): PathStep => {
+    if (c.id !== 'blockers') return { title: c.title, points: c.penalty, issueKeys: c.issueKeys };
+    const blocked = new Set(c.issueKeys);
+    const blockers = Object.entries(report.blocking ?? {})
+      .filter(([, keys]) => keys.some((k) => blocked.has(k)))
+      .map(([key]) => key);
+    return { title: 'Finish the blocking work', points: c.penalty, issueKeys: blockers.length ? blockers : c.issueKeys };
+  };
+
   const walk = (order: CheckResult[], reached: (v: Verdict) => boolean): FastestPath | undefined => {
     let remaining = report.checks.filter((c) => c.level !== 'pass' && c.level !== 'skip');
     const steps: PathStep[] = [];
     for (const c of order) {
       remaining = remaining.filter((r) => r.id !== c.id);
-      steps.push({ title: c.title, points: c.penalty, issueKeys: c.issueKeys });
+      steps.push(stepFor(c));
       const now = verdictOf(remaining);
       if (reached(now.verdict)) return { target: now.verdict, steps, scoreAfter: now.score };
     }
@@ -388,10 +398,10 @@ export function fastestPath(report: ReadinessReport): { nextVerdict?: FastestPat
   return { ...(nextVerdict ? { nextVerdict } : {}), ...(shipIt ? { shipIt } : {}) };
 }
 
-/** One line for people: "Fastest way to Almost: fix Blocked work (+30 points), reaching 62." */
+/** One line for people: "Fastest way to Almost: finish the blocking work (SHIP-3, +15), then fix owners (SHIP-2, +6), reaching 62." */
 export function pathSummary(path: ReturnType<typeof fastestPath>): string | undefined {
   const label: Record<Verdict, string> = { ship: 'Ship it', almost: 'Almost', hold: 'Hold' };
-  const line = (p: FastestPath) => `fix ${p.steps.map((s) => `${s.title.toLowerCase()} (${s.issueKeys.slice(0, 4).join(', ') || 'see the check'}${s.points ? `, +${s.points}` : ''})`).join(', then ')}, reaching ${p.scoreAfter}`;
+  const line = (p: FastestPath) => `${p.steps.map((s) => `${/^finish /i.test(s.title) ? '' : 'fix '}${s.title.toLowerCase()} (${s.issueKeys.slice(0, 4).join(', ') || 'see the check'}${s.points ? `, +${s.points}` : ''})`).join(', then ')}, reaching ${p.scoreAfter}`;
   const parts: string[] = [];
   if (path.nextVerdict && path.nextVerdict.target !== 'ship') parts.push(`Fastest way to ${label[path.nextVerdict.target]}: ${line(path.nextVerdict)}.`);
   if (path.shipIt) parts.push(`To Ship it: ${line(path.shipIt)}.`);

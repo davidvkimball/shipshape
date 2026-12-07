@@ -42,7 +42,7 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   const cut = plan?.improvesVerdict
     ? { verdictAfter: plan.verdictAfter, scoreAfter: plan.scoreAfter, keys: plan.cuts.map((c) => c.key), highPriority: plan.cuts.filter((c) => c.highPriority).map((c) => c.key), ...(target ? { target: target.name } : {}) }
     : undefined;
-  return { versions, report, ...(cut ? { cut } : {}), notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), pace: version.released ? undefined : paceOf(history, version.releaseDate), inputs: { issues, options }, changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
+  return { versions, report, ...(cut ? { cut } : {}), notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), pace: version.released ? undefined : paceOf(history, version.releaseDate), inputs: { issues, options }, changes: changesSince(history, report), path: pathSummary(fastestPath(report)), pathSteps: (() => { const f = fastestPath(report); return report.verdict === 'hold' && f.nextVerdict ? f.nextVerdict : f.shipIt ?? f.nextVerdict; })(), skipLabels: config.skipLabels };
 }
 
 // ---- UI resolver (Jira project page) ----

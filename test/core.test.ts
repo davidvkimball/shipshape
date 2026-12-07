@@ -312,10 +312,11 @@ test('fastest path: blocked work first (it holds the release at any score), then
   );
   assert.equal(r.verdict, 'hold');
   const path = fastestPath(r);
-  assert.equal(path.nextVerdict!.steps[0].title, 'Blocked work');
+  assert.equal(path.nextVerdict!.steps[0].title, 'Finish the blocking work');
+  assert.deepEqual(path.nextVerdict!.steps[0].issueKeys, ['S-3'], 'the step names the blocker to finish, not the blocked issue');
   assert.notEqual(path.nextVerdict!.target, 'hold');
   if (path.shipIt) assert.ok(path.shipIt.scoreAfter >= 85);
-  assert.match(pathSummary(path)!, /blocked work \(S-2, \+15\)/);
+  assert.match(pathSummary(path)!, /finish the blocking work \(S-3, \+15\)/);
   // Details carry owners and blockers for the agent; the blocker is listed even though no check names it.
   assert.deepEqual(r.details!['S-2'].blockedBy, ['S-3']);
   assert.deepEqual(r.blocking, { 'S-3': ['S-2'] });

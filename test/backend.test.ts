@@ -191,7 +191,7 @@ test('agent gets owners, blockers, points at stake and the fastest path', async 
   assert.ok(!JSON.stringify(r).includes('acc-sam'), 'account ids stay out of the agent output');
   assert.ok(!JSON.stringify(await call('analyse')).includes('acc-sam'), 'and out of the page');
   assert.ok(r.checks.every((c: any) => typeof c.pointsAtStake === 'number'));
-  assert.match(r.fastestPath, /blocked work \(SHIP-2, \+15\)/);
+  assert.match(r.fastestPath, /finish the blocking work \(SHIP-3, \+15\)/);
   const panel = await be.handler({ call: { functionKey: 'issueRole' }, context: { cloudId: 'cloud-1', extension: { issue: { key: 'SHIP-2' }, project: { key: 'SHIP' } } } });
   assert.ok(panel);
 });
@@ -431,8 +431,11 @@ test('empty project: admins can create the sample release, then it scores like a
     const blockers = after.report.checks.find((c: any) => c.id === 'blockers');
     assert.equal(blockers.level, 'fail');
     assert.deepEqual(blockers.issueKeys, ['EMPTY-6'], 'gift cards story is blocked by the API task');
-    assert.equal(after.pathSteps.target, 'ship');
-    assert.equal(after.pathSteps.steps[0].title, 'Blocked work');
+    // On hold, the page shows the way to the next verdict, not the whole list to Ship it.
+    assert.equal(after.pathSteps.target, 'almost');
+    assert.equal(after.pathSteps.steps[0].title, 'Finish the blocking work');
+    assert.equal(after.report.details['EMPTY-6'].blockedBy.length, 1);
+    assert.deepEqual(after.pathSteps.steps[0].issueKeys, after.report.details['EMPTY-6'].blockedBy);
     // The History tab is not empty on a new site: labelled sample days, then today's real check.
     assert.equal(after.history.length, 5);
     assert.deepEqual(after.history.map((h: any) => Boolean(h.sample)), [true, true, true, true, false]);

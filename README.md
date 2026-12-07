@@ -23,7 +23,7 @@ Hold the release. 1 issue is still blocked by open work.
 [WATCH] Code merged: 1 issue is done in Jira, but the pull request is still open. (SHIP-4)
 [WATCH] Owners: 1 open issue has nobody assigned. (SHIP-7)
 ...
-Fastest way to Almost: fix blocked work (SHIP-6, +15), then high priority work still open (SHIP-6, SHIP-7, +20), reaching 65.
+Fastest way to Almost: finish the blocking work (SHIP-7, +15), then fix high priority work still open (SHIP-6, SHIP-7, +20), reaching 65.
 ```
 
 ## For judges: try it in 5 minutes
