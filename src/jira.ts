@@ -79,3 +79,15 @@ export async function addComment(issueKey: string, text: string, mention?: { acc
   });
   await json<unknown>(res);
 }
+
+/** Moves an issue out of one release and into another (or out only), as the user (needs write:jira-work). */
+export async function moveToRelease(issueKey: string, fromVersionId: string, toVersionId?: string): Promise<void> {
+  const fixVersions = [{ remove: { id: fromVersionId } }, ...(toVersionId ? [{ add: { id: toVersionId } }] : [])];
+  const res = await api.asUser().requestJira(route`/rest/api/3/issue/${issueKey}`, {
+    method: 'PUT',
+    headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ update: { fixVersions } }),
+  });
+  // Jira answers 204 No Content on success.
+  if (!res.ok) throw new Error(`Jira request failed (${res.status}): ${(await res.text()).slice(0, 300)}`);
+}

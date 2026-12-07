@@ -4,7 +4,8 @@ import { pickVersion } from './core/map';
 import { codeCheckSkipReason, fastestPath, issueRole, pathSummary, scoreRelease, scoreRules } from './core/readiness';
 import { paceOf, trendOf } from './core/history';
 import { changesSince } from './core/history';
-import { addComment, findRecentReleaseProject, getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
+import { addComment, findRecentReleaseProject, getIssueFixVersions, getReleaseIssues, getVersions, moveToRelease } from './jira';
+import { nextRelease, planCuts } from './core/cutlist';
 import { planNudges } from './core/nudge';
 import { recordSnapshot, seedSampleHistory } from './history-store';
 import { getPullRequestStatuses } from './teamwork-graph';
@@ -370,5 +371,84 @@ export async function nudgeReleaseRisks(payload: NudgePayload, context?: ActionC
     notIncluded: more,
     confirmationToken,
     needsConfirmation: 'Nothing is posted yet. Show the user every comment above and ask. Only if they agree, call again with this confirmationToken. It works once and expires in 15 minutes.',
+  };
+}
+
+// ---- Rovo action: the cut list ----
+
+interface CutPayload extends ActionPayload {
+  /** The confirmationToken from the preview, passed only after the user has read it and agreed. */
+  confirmationToken?: string;
+}
+
+interface StoredCuts {
+  accountId?: string;
+  projectKey: string;
+  release: { id: string; name: string };
+  target?: { id: string; name: string };
+  keys: string[];
+  until: number;
+}
+
+const cutKey = (token: string) => `cut-preview:${token}`;
+
+/**
+ * Which open issues to move to the next release so this one can ship: a preview first (nothing
+ * changes), stored under a one-time token; the second call, with that token, moves exactly the
+ * previewed issues and spends the token first, so a repeated yes moves nothing more.
+ */
+export async function planScopeCut(payload: CutPayload, context?: ActionContext) {
+  const token = payload.confirmationToken?.trim();
+  if (token) {
+    const key = cutKey(token);
+    const stored = (await kvs.get(key)) as StoredCuts | undefined;
+    if (!stored || stored.until < Date.now()) return { error: 'That preview has expired or was already applied. Run the cut list again for a fresh preview and ask the user again.' };
+    if (stored.accountId && accountOf(context) && stored.accountId !== accountOf(context)) return { error: 'That preview belongs to another user. Run the cut list again for a fresh preview.' };
+    await kvs.delete(key);
+    const moved: string[] = [];
+    const failed: { key: string; error: string }[] = [];
+    for (const k of stored.keys) {
+      try {
+        await moveToRelease(k, stored.release.id, stored.target?.id);
+        moved.push(k);
+      } catch (e) {
+        failed.push({ key: k, error: e instanceof Error ? e.message.slice(0, 200) : String(e) });
+      }
+    }
+    return { release: stored.release.name, movedTo: stored.target?.name ?? 'no release (back to the backlog)', moved, failed };
+  }
+
+  const { resolved, result } = await analyseFor(payload, context);
+  const { projectKey, projectNote } = resolved;
+  if (!result || !projectKey) return { error: 'Ask the user which Jira project key to use (for example SHIP).' };
+  if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
+  const version = result.report.version;
+  if (version.released) return { error: `${version.name} is already released; there is nothing to cut.` };
+  // The same inputs the score used, so every number in the preview matches the page.
+  const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
+  const pullRequests = await getPullRequestStatuses(payload.context?.cloudId ?? context?.cloudId, issues);
+  const plan = planCuts(scoreRelease, version, issues, { config, pullRequests, codeCheckSkipped: pullRequests ? undefined : codeCheckSkipReason(issues) });
+  const target = nextRelease(version, result.versions);
+  const base = {
+    projectKey,
+    ...(projectNote ? { projectNote } : {}),
+    release: version.name,
+    scoreBefore: plan.scoreBefore,
+    verdictBefore: plan.verdictBefore,
+    ...(plan.keptForDependents.length ? { keptForDependents: plan.keptForDependents, keptNote: 'Not proposed: other open work in this release is blocked by these, so moving them alone would ship the dependent work without them.' } : {}),
+  };
+  if (plan.verdictBefore === 'ship') return { ...base, cuts: [], message: 'Already Ship it: nothing needs to move.' };
+  if (plan.cuts.length === 0) return { ...base, cuts: [], message: 'No cut raises the score: what holds this release back has to be fixed, not moved. Use the fastest path from check-release-readiness instead.' };
+  const confirmationToken = newToken();
+  await kvs.set(cutKey(confirmationToken), { accountId: accountOf(context), projectKey, release: { id: version.id, name: version.name }, ...(target ? { target: { id: target.id, name: target.name } } : {}), keys: plan.cuts.map((c) => c.key), until: Date.now() + NUDGE_TTL_MS } satisfies StoredCuts);
+  return {
+    ...base,
+    cuts: plan.cuts.map((c) => ({ key: c.key, summary: c.summary, priority: c.priority, ...(c.highPriority ? { highPriority: true } : {}), why: c.why, scoreAfter: c.scoreAfter })),
+    scoreAfter: plan.scoreAfter,
+    verdictAfter: plan.verdictAfter,
+    reachesShipIt: plan.reachesShip,
+    moveTo: target ? target.name : 'no later release exists, so the issues would leave this release without a new one (back to the backlog)',
+    confirmationToken,
+    needsConfirmation: 'Nothing has moved yet. Show the user every issue above, where it would go, and the score before and after; point out any highPriority issue. Only if they agree, call again with this confirmationToken. It works once and expires in 15 minutes.',
   };
 }

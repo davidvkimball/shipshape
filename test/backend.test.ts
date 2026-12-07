@@ -27,10 +27,18 @@ let graphMode: 'prs' | 'empty' = 'prs';
 const comments: { key: string; text: string; mention?: string }[] = [];
 let commentFailsFor = '';
 let recentProject = '';
+const moves: { key: string; update: any }[] = [];
+let moveFailsFor = '';
 const g = globalThis as Record<string, unknown>;
 g.__fake = {
   calls: [] as string[],
   jira: (path: string, init?: { method?: string; body?: string }) => {
+    const move = /^\/rest\/api\/3\/issue\/([A-Z]+-\d+)$/.exec(path);
+    if (move && init?.method === 'PUT') {
+      if (move[1] === moveFailsFor) return { status: 400, body: { errors: { fixVersions: 'Field cannot be set.' } } };
+      moves.push({ key: move[1], update: JSON.parse(init.body!).update });
+      return { status: 204, body: '' };
+    }
     const comment = /^\/rest\/api\/3\/issue\/([A-Z]+-\d+)\/comment$/.exec(path);
     if (comment && init?.method === 'POST') {
       if (comment[1] === commentFailsFor) return { status: 403, body: { errorMessages: ['You do not have permission to comment.'] } };
@@ -71,6 +79,7 @@ type Backend = {
   draftReleaseNotes: (p: unknown, c?: unknown) => Promise<any>;
   publishReleaseNotes: (p: unknown, c?: unknown) => Promise<any>;
   nudgeReleaseRisks: (p: unknown, c?: unknown) => Promise<any>;
+  planScopeCut: (p: unknown, c?: unknown) => Promise<any>;
   dailySnapshots: (e?: unknown, c?: unknown, now?: () => number) => Promise<any>;
 };
 let be: Backend;
@@ -526,4 +535,31 @@ test('agent output lists a skipped check under notChecked, not as a risk', async
   graphMode = 'prs';
   assert.ok(r.checks.every((c: any) => c.level !== 'skip'));
   assert.equal(r.notChecked[0].title, 'Code merged');
+});
+
+test('scope cut: a preview moves nothing; only its one-time token moves exactly the previewed issues', async () => {
+  moves.length = 0;
+  const ctx = { context: { cloudId: 'cloud-1', jira: { projectKey: 'SHIP' } } };
+  const preview = await be.planScopeCut(ctx, { accountId: 'u1' });
+  assert.equal(moves.length, 0, 'a preview changes nothing');
+  assert.ok(preview.confirmationToken && preview.needsConfirmation);
+  // SHIP-2 is blocked, unowned and high priority: moving it raises the score most. SHIP-3 blocks it, so it can only go after.
+  assert.equal(preview.cuts[0].key, 'SHIP-2');
+  assert.equal(preview.cuts[0].highPriority, true);
+  assert.ok(preview.cuts[0].why.includes('Blocked work'));
+  assert.ok(preview.scoreAfter > preview.scoreBefore);
+  // 2.4 is the only unreleased version, so the work would go back to the backlog.
+  assert.match(preview.moveTo, /backlog/);
+  assert.match((await be.planScopeCut({ ...ctx, confirmationToken: 'made-up' }, { accountId: 'u1' })).error, /expired/);
+  assert.match((await be.planScopeCut({ confirmationToken: preview.confirmationToken }, { accountId: 'someone-else' })).error, /another user/);
+  assert.equal(moves.length, 0);
+  moveFailsFor = preview.cuts.length > 1 ? preview.cuts[1].key : '';
+  const r = await be.planScopeCut({ confirmationToken: preview.confirmationToken }, { accountId: 'u1' });
+  moveFailsFor = '';
+  assert.deepEqual(r.moved, preview.cuts.map((c: any) => c.key).filter((k: string) => k !== preview.cuts[1]?.key));
+  if (preview.cuts.length > 1) assert.match(r.failed[0].error, /400/);
+  assert.deepEqual(moves[0], { key: 'SHIP-2', update: { fixVersions: [{ remove: { id: '10010' } }] } });
+  const again = await be.planScopeCut({ confirmationToken: preview.confirmationToken }, { accountId: 'u1' });
+  assert.match(again.error, /already applied/);
+  assert.ok(!JSON.stringify(preview).includes('acc-sam'), 'no account ids in the preview');
 });

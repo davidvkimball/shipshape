@@ -3,6 +3,7 @@
 import { fastestPath, pathSummary, scoreRelease } from '../src/core/readiness.ts';
 import { buildReleaseNotes } from '../src/core/notes.ts';
 import { planNudges } from '../src/core/nudge.ts';
+import { planCuts } from '../src/core/cutlist.ts';
 import type { ReleaseIssue } from '../src/core/types.ts';
 import { SAMPLE_ISSUES, SAMPLE_VERSION } from './sample-release.ts';
 
@@ -49,3 +50,9 @@ console.log(`\n${notes.markdown}`);
 const { nudges, more } = planNudges(report);
 console.log(`Nudge preview (${nudges.length} comment${nudges.length === 1 ? '' : 's'}${more ? `, ${more} more not included` : ''}):`);
 for (const n of nudges) console.log(`  ${n.key}: ${n.text}`);
+
+// What the Rovo agent's scope cut action would preview (nothing is moved here).
+const cut = planCuts(scoreRelease, version, issues, { now, pullRequests });
+console.log(`\nScope cut preview: ${cut.verdictBefore.toUpperCase()} ${cut.scoreBefore} to ${cut.verdictAfter.toUpperCase()} ${cut.scoreAfter} by moving ${cut.cuts.length} issue${cut.cuts.length === 1 ? '' : 's'} to the next release:`);
+for (const c of cut.cuts) console.log(`  ${c.key} (${c.priority}${c.highPriority ? ', high priority: check first' : ''}): ${c.why.join(', ')}; score after ${c.scoreAfter}`);
+if (cut.keptForDependents.length) console.log(`  Kept, because other open work waits on them: ${cut.keptForDependents.join(', ')}`);
