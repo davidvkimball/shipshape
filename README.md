@@ -6,7 +6,7 @@ Shipshape is a Forge app for Jira with a Rovo agent. Pick a fix version and it r
 
 It tracks the score day by day, so you can see a release getting healthier, or not:
 
-- **Since your last check:** which risks were cleared and which are new, compared with your own earlier check on an earlier day (at least 12 hours old). "Since Dec 5: score up 12; cleared SHIP-7 (Owners); new SHIP-9 (Blocked work)."
+- **Since the last check:** which risks were cleared and which are new, compared with the last check of this release on an earlier day (at least 12 hours old), by anyone on the team. A re-check in the same sitting says what changed since your check a moment ago. "Since Dec 5: score up 12; cleared SHIP-7 (Owners); new SHIP-9 (Blocked work)."
 - **At this pace:** when the score should cross the Ship it line, against the release date. "At this pace (about 4 points a day) the score reaches 85, the Ship it line, around Dec 19, 9 days after the release date (Dec 10)."
 
 Open any issue and the Release readiness panel tells you if that issue is holding up its release, and why: what it is waiting on, or which issues it is blocking, with links both ways.

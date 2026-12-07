@@ -116,7 +116,6 @@ function CheckRow({ check }: { check: CheckResult }) {
 
 const LABEL: Record<Verdict, string> = { ship: 'Ship it', almost: 'Almost', hold: 'Hold' };
 
-/** The fastest way to Ship it as numbered steps: what to fix, which issues, how many points. */
 /**
  * The ways to ship on time, in one card: the fastest fixes, then (when it would give a better
  * verdict) the work to move out. The move is read-only here; the Shipshape agent does it, after the user says yes.
@@ -248,7 +247,8 @@ function App() {
   const lastReport = useRef<ReadinessReport | undefined>(undefined);
   const [sessionLine, setSessionLine] = useState<string | null>(null);
 
-  const load = async (id?: string) => {
+  // quiet: an automatic reload (after creating the sample), not a check the user asked for.
+  const load = async (id?: string, quiet = false) => {
     if (!projectKey) return;
     const ticket = ++latest.current;
     setLoading(true);
@@ -258,8 +258,10 @@ function App() {
         const prev = lastReport.current;
         const at = prev ? new Date(prev.generatedAt) : undefined;
         const time = at ? `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` : '';
-        setSessionLine(prev && r.report && !r.changes ? sessionChanges(prev, r.report, time) : null);
-        if (r.report) lastReport.current = r.report;
+        if (!quiet) {
+          setSessionLine(prev && r.report && !r.changes ? sessionChanges(prev, r.report, time) : null);
+          if (r.report) lastReport.current = r.report;
+        }
         setResult(r);
       }
     } catch (e) {
@@ -321,7 +323,7 @@ function App() {
       const id = r.versionId!;
       setVersionId(id);
       setTimeout(() => {
-        if (currentVersion.current === id) load(id);
+        if (currentVersion.current === id) load(id, true);
       }, 3000);
     } catch (e) {
       setSeedMessage(`${e instanceof Error ? e.message : String(e)} Press the button again to pick up where it stopped.`);

@@ -174,10 +174,6 @@ function list(items: RiskChange[], max = 4): string {
 }
 
 /**
- * What changed since the last real check on an earlier day: which issues stopped or started
- * being a risk, per check. Only checks that ran both times are compared, and sample days are ignored.
- */
-/**
  * Which issues stopped or started being a risk, per compared check, between stored risk keys
  * (from riskKeys) and a newer report. Checks missing on either side, or stored cut short, are skipped.
  */

@@ -112,7 +112,7 @@ resolver.define('createSampleRelease', async ({ context }) => {
     if (progress.versionId) await kvs.set(key, { progress, done: false });
     const message = e instanceof Error ? e.message : String(e);
     // Team-managed projects reject new versions until the Releases feature is on.
-    const hint = /version|40[03]/i.test(message) ? ' In a team-managed project, turn on Project settings > Features > Releases first.' : '';
+    const hint = /version|40[03]/i.test(message) ? ' If this is a team-managed project, turn on Project settings > Features > Releases first.' : '';
     return { error: `${message}${hint}` };
   } finally {
     await release().catch(() => undefined);

@@ -492,7 +492,7 @@ test('sample release: a project that refuses new releases gets the team-managed 
   try {
     const r = await call('createSampleRelease', {}, emptyContext);
     assert.match(r.error, /403/);
-    assert.match(r.error, /In a team-managed project, turn on Project settings > Features > Releases first\.$/);
+    assert.match(r.error, /If this is a team-managed project, turn on Project settings > Features > Releases first\.$/);
     assert.equal(fake.versions.length, 0);
   } finally {
     fake.restore();
