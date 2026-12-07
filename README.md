@@ -8,6 +8,18 @@ Open any issue and the Release readiness panel tells you if that issue is holdin
 
 Ask the Shipshape agent in Rovo "Is our next release ready to ship?" and it answers in under 120 words, with three next steps you can read out loud.
 
+## For judges: try it in 5 minutes
+
+1. **Install** with the installation link from the Devpost submission (INSTALL-LINK-HERE) into Jira on your test site. For publishing release notes, also allow Confluence on the same site. Rovo must be on for the agent.
+2. **Open a Jira software project** and choose **Apps > Shipshape** in the sidebar. In a project with no releases, click **Create a sample release** (project admins; about 10 seconds; creates one release and 10 issues, deletes nothing). Team-managed projects need the Releases feature turned on first (Project settings > Features > Releases).
+3. **Read the verdict:** score, Hold/Almost/Ship it, the headline, and the checks with linked issue keys. The **Release notes** tab shows the draft and can publish it to a Confluence space. The **History** tab shows the score by day (the first four days on a sample release are labelled sample data).
+4. **Open the blocked issue** (the gift cards story): the **Release readiness** panel says it is holding up the release, and why.
+5. **In Rovo chat**, pick the Shipshape agent and ask "Is our next release ready to ship?", then "Write release notes for customers", then "Nudge the owners of whatever is blocking the release". No project key needed: the agent uses the project you are in, or the one you last opened Shipshape in, and says which. Nudging shows every comment first and posts only after you say yes.
+
+Optional: **Project settings > Shipshape** (admins) to change the rules; the score follows.
+
+Why the app asks for `write:jira-work` and `manage:jira-project`: only to create the sample release and post the comments you approve. Everything runs as you, on Atlassian, with no outside servers.
+
 ## Why
 
 Every team has the same Thursday ritual: someone opens the release, scrolls, and asks "are we good?" The answer is buried in issue links, priorities and stale tickets. Shipshape reads that context for you and gives the team a shared, explainable answer, so you ship with confidence instead of crossed fingers.
