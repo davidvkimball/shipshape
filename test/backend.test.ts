@@ -70,6 +70,7 @@ type Backend = {
   draftReleaseNotes: (p: unknown, c?: unknown) => Promise<any>;
   publishReleaseNotes: (p: unknown, c?: unknown) => Promise<any>;
   nudgeReleaseRisks: (p: unknown, c?: unknown) => Promise<any>;
+  dailySnapshots: (e?: unknown, c?: unknown, now?: () => number) => Promise<any>;
 };
 let be: Backend;
 const pageContext = { cloudId: 'cloud-1', extension: { project: { key: 'SHIP' } } };
@@ -184,6 +185,52 @@ test('global Rovo chat: no project in context falls back to the last checked, th
   await be.checkReadiness({ projectKey: 'NOPE' }, { accountId: 'judge-4' }).catch(() => undefined);
   const after = await be.checkReadiness({}, { accountId: 'judge-4' });
   assert.match(after.error, /project key/);
+});
+
+test('global Rovo chat: a remembered project that stopped working is forgotten, and publish says which project it guessed', async () => {
+  const kv = (globalThis as any).__kvs as Map<string, unknown>;
+  // A project the user once checked was deleted since: fall back to recent work, forget the old one.
+  kv.set('last-project:judge-5', 'GONE');
+  recentProject = 'SHIP';
+  const r = await be.checkReadiness({}, { accountId: 'judge-5' });
+  assert.equal(r.projectKey, 'SHIP');
+  assert.match(r.projectNote, /most recent work/);
+  assert.equal(kv.get('last-project:judge-5'), 'SHIP', 'the working project is remembered instead');
+  // One user's remembered project is never used for another user.
+  kv.set('last-project:judge-6', 'SHIP');
+  recentProject = '';
+  assert.match((await be.checkReadiness({}, { accountId: 'judge-7' })).error, /project key/);
+  // Publishing the draft of a guessed project tells the agent which project it was.
+  const pub = await be.publishReleaseNotes({ spaceKey: 'ENG' }, { accountId: 'judge-6' });
+  assert.equal(pub.published, true);
+  assert.match(pub.projectNote, /SHIP, the project you last checked/);
+});
+
+test('daily scheduled check: snapshots tracked releases nobody checked today, never replaces a person\'s check', async () => {
+  const kv = (globalThis as any).__kvs as Map<string, unknown>;
+  await call('analyse');
+  assert.deepEqual((kv.get('tracked-releases') as any[])[0], { projectKey: 'SHIP', versionId: '10010' });
+  const personal = structuredClone(kv.get('history:SHIP:10010')) as any[];
+  const first = await be.dailySnapshots();
+  assert.equal(first.recorded, 0, 'today was already checked by a person');
+  assert.deepEqual(kv.get('history:SHIP:10010'), personal);
+  // A day with no person checking: the app records one, marked auto.
+  kv.set('history:SHIP:10010', personal.filter((h) => h.date !== new Date().toISOString().slice(0, 10)));
+  const second = await be.dailySnapshots();
+  assert.equal(second.recorded, 1);
+  const today = (kv.get('history:SHIP:10010') as any[]).at(-1);
+  assert.equal(today.auto, true);
+  assert.equal(today.date, new Date().toISOString().slice(0, 10));
+  // A release that no longer exists (or shipped) stops being tracked; a slow run keeps the rest for tomorrow.
+  kv.set('tracked-releases', [{ projectKey: 'SHIP', versionId: '10001' }, { projectKey: 'SHIP', versionId: '424242' }, { projectKey: 'SHIP', versionId: '10010' }]);
+  let t = 0;
+  const slow = await be.dailySnapshots(undefined, undefined, () => (t += 7_000));
+  assert.deepEqual((kv.get('tracked-releases') as any[]).map((x) => x.versionId), ['10010']);
+  assert.equal(slow.tracked, 1);
+  kv.set('tracked-releases', [{ projectKey: 'SHIP', versionId: '10010' }, { projectKey: 'SHIP', versionId: '10011' }]);
+  t = 0;
+  await be.dailySnapshots(undefined, undefined, () => (t += 20_000));
+  assert.deepEqual((kv.get('tracked-releases') as any[]).map((x) => x.versionId), ['10010', '10011'], 'out of time: nothing dropped');
 });
 
 test('publish: agent markdown becomes an escaped Confluence page; bad space reports an error', async () => {

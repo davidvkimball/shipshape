@@ -5,24 +5,28 @@ import type { ReleaseIssue, ReleaseVersion } from './core/types';
 const FIELDS = ['summary', 'issuetype', 'status', 'priority', 'assignee', 'updated', 'description', 'labels', 'issuelinks'];
 const MAX_ISSUES = 500;
 
+/** Who a Jira call runs as: the user (pages, agent) or the app (the daily scheduled snapshot). */
+export type Caller = 'user' | 'app';
+const as = (who: Caller) => (who === 'app' ? api.asApp() : api.asUser());
+
 async function json<T>(res: { ok: boolean; status: number; json(): Promise<unknown>; text(): Promise<string> }): Promise<T> {
   if (!res.ok) throw new Error(`Jira request failed (${res.status}): ${await res.text()}`);
   return (await res.json()) as T;
 }
 
-export async function getVersions(projectKey: string): Promise<ReleaseVersion[]> {
-  const res = await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}/versions`, {
+export async function getVersions(projectKey: string, who: Caller = 'user'): Promise<ReleaseVersion[]> {
+  const res = await as(who).requestJira(route`/rest/api/3/project/${projectKey}/versions`, {
     headers: { Accept: 'application/json' },
   });
   const versions = await json<JiraVersion[]>(res);
   return versions.filter((v) => !v.archived).map(mapVersion);
 }
 
-export async function getReleaseIssues(versionId: string): Promise<ReleaseIssue[]> {
+export async function getReleaseIssues(versionId: string, who: Caller = 'user'): Promise<ReleaseIssue[]> {
   const issues: ReleaseIssue[] = [];
   let nextPageToken: string | undefined;
   do {
-    const res = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+    const res = await as(who).requestJira(route`/rest/api/3/search/jql`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
       body: JSON.stringify({

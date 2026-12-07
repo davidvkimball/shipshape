@@ -123,6 +123,10 @@ modules:
           type: string
           required: false
           description: Leave empty for a preview. Pass the confirmationToken from the preview only after the user has read it and agreed to post.
+  scheduledTrigger:
+    - key: shipshape-daily-snapshot
+      function: fn-daily-snapshot
+      interval: day
   function:
     - key: resolver
       handler: index.handler
@@ -134,6 +138,8 @@ modules:
       handler: index.publishReleaseNotes
     - key: fn-nudge-risks
       handler: index.nudgeReleaseRisks
+    - key: fn-daily-snapshot
+      handler: index.dailySnapshots
 resources:
   - key: main
     path: src/frontend/index.tsx

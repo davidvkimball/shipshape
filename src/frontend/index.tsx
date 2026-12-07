@@ -199,6 +199,7 @@ function App() {
 
   useEffect(() => {
     setPublished(null);
+    setShowMarkdown(false);
     load(versionId);
   }, [projectKey, versionId]);
 

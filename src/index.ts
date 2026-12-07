@@ -17,6 +17,9 @@ import { emptyProgress, seedSampleRelease, type SeedProgress } from './core/seed
 import { SAMPLE_ISSUES, SAMPLE_VERSION } from './core/sample-release';
 import { forgeSeedJira } from './seed-store';
 import { acquireLease } from './core/lease';
+import { trackRelease } from './tracked-store';
+
+export { dailySnapshots } from './daily';
 
 async function analyse(projectKey: string, versionQuery?: string, cloudId?: string, accountId?: string) {
   const versions = await getVersions(projectKey);
@@ -28,6 +31,8 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   const pullRequests = await getPullRequestStatuses(cloudId, issues);
   const report = scoreRelease(version, issues, { config, pullRequests, codeCheckSkipped: pullRequests ? undefined : codeCheckSkipReason(issues) });
   const history = await recordSnapshot(projectKey, report);
+  // Unreleased releases someone looks at get a daily snapshot from the scheduled check.
+  if (!version.released) await trackRelease(projectKey, version.id);
   return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), skipLabels: config.skipLabels };
 }
 
@@ -171,13 +176,20 @@ const lastProjectKey = (accountId: string) => `last-project:${accountId}`;
 /** Remember the project a user last checked, so global Rovo chat (no current project) can use it. */
 async function rememberProject(accountId: string | undefined, projectKey: string) {
   if (!accountId) return;
-  await kvs.set(lastProjectKey(accountId), projectKey).catch(() => undefined);
+  try {
+    const key = lastProjectKey(accountId);
+    if ((await kvs.get(key)) !== projectKey) await kvs.set(key, projectKey);
+  } catch {
+    // Remembering is a convenience; never fail a check over it.
+  }
 }
 
 interface ResolvedProject {
   projectKey?: string;
   /** Set when the project was not named or in context, so the agent can say which one it picked. */
   projectNote?: string;
+  /** Where the project came from; a remembered one that stopped working is forgotten and replaced. */
+  source?: 'named' | 'last' | 'recent';
 }
 
 /**
@@ -185,23 +197,46 @@ interface ResolvedProject {
  * else the one they last checked with Shipshape, else the project with the most recently
  * updated work in an unreleased version. Judges often ask from global Rovo chat.
  */
-async function resolveProject(payload: ActionPayload, context?: ActionContext): Promise<ResolvedProject> {
+async function resolveProject(payload: ActionPayload, context?: ActionContext, skipLast = false): Promise<ResolvedProject> {
   const direct = projectFrom(payload);
-  if (direct) return { projectKey: direct };
+  if (direct) return { projectKey: direct, source: 'named' };
   const accountId = accountOf(context);
-  if (accountId) {
+  if (accountId && !skipLast) {
     const last = (await kvs.get(lastProjectKey(accountId)).catch(() => undefined)) as string | undefined;
-    if (last) return { projectKey: last, projectNote: `No project was named, so this is ${last}, the project you last checked with Shipshape. Name another project key to switch.` };
+    if (last) return { projectKey: last, projectNote: `No project was named, so this is ${last}, the project you last checked with Shipshape. Name another project key to switch.`, source: 'last' };
   }
   const recent = await findRecentReleaseProject().catch(() => undefined);
-  if (recent) return { projectKey: recent, projectNote: `No project was named, so this is ${recent}, the project with the most recent work in an unreleased version. Name another project key to switch.` };
+  if (recent) return { projectKey: recent, projectNote: `No project was named, so this is ${recent}, the project with the most recent work in an unreleased version. Name another project key to switch.`, source: 'recent' };
   return {};
 }
 
+/**
+ * Resolve the project and analyse it. If the remembered project no longer works for this user
+ * (deleted, access removed, no releases), forget it and fall back to the recent-work search.
+ */
+async function analyseFor(payload: ActionPayload, context?: ActionContext) {
+  let resolved = await resolveProject(payload, context);
+  if (!resolved.projectKey) return { resolved };
+  const run = (projectKey: string) => analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId, accountOf(context));
+  if (resolved.source === 'last') {
+    try {
+      const result = await run(resolved.projectKey);
+      if (!('error' in result && result.noRelease)) return { resolved, result };
+    } catch {
+      // fall through
+    }
+    const accountId = accountOf(context);
+    if (accountId) await kvs.delete(lastProjectKey(accountId)).catch(() => undefined);
+    resolved = await resolveProject(payload, context, true);
+    if (!resolved.projectKey) return { resolved };
+  }
+  return { resolved, result: await run(resolved.projectKey) };
+}
+
 export async function checkReadiness(payload: ActionPayload, context?: ActionContext) {
-  const { projectKey, projectNote } = await resolveProject(payload, context);
-  if (!projectKey) return { error: 'Ask the user which Jira project key to check (for example SHIP).' };
-  const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId, accountOf(context));
+  const { resolved, result } = await analyseFor(payload, context);
+  const { projectKey, projectNote } = resolved;
+  if (!result) return { error: 'Ask the user which Jira project key to check (for example SHIP).' };
   if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
   const { report } = result;
   return {
@@ -220,9 +255,9 @@ export async function checkReadiness(payload: ActionPayload, context?: ActionCon
 }
 
 export async function draftReleaseNotes(payload: ActionPayload, context?: ActionContext) {
-  const { projectKey, projectNote } = await resolveProject(payload, context);
-  if (!projectKey) return { error: 'Ask the user which Jira project key to use (for example SHIP).' };
-  const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId, accountOf(context));
+  const { resolved, result } = await analyseFor(payload, context);
+  const { projectKey, projectNote } = resolved;
+  if (!result) return { error: 'Ask the user which Jira project key to use (for example SHIP).' };
   if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
   return { projectKey, ...(projectNote ? { projectNote } : {}), release: result.report.version.name, markdown: result.notes.markdown, skippedIssueKeys: result.notes.skipped };
 }
@@ -241,10 +276,11 @@ export async function publishReleaseNotes(payload: PublishPayload, context?: Act
 
   let markdown = payload.markdown?.trim();
   let fallbackTitle = 'Release notes';
+  let projectNote: string | undefined;
   if (!markdown) {
-    const { projectKey } = await resolveProject(payload, context);
-    if (!projectKey) return { error: 'Ask the user which Jira project the release is in, or pass the notes as markdown.' };
-    const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId, accountOf(context));
+    const { resolved, result } = await analyseFor(payload, context);
+    if (!result) return { error: 'Ask the user which Jira project the release is in, or pass the notes as markdown.' };
+    projectNote = resolved.projectNote;
     if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
     markdown = result.notes.markdown;
     fallbackTitle = result.notes.title;
@@ -253,7 +289,7 @@ export async function publishReleaseNotes(payload: PublishPayload, context?: Act
   const title = (payload.title?.trim() || titleFrom(markdown, fallbackTitle)).slice(0, 255);
   try {
     const page = await createPage(spaceKey, title, markdownToStorage(withoutTitle(markdown)));
-    return { published: true, title: page.title, url: page.url };
+    return { published: true, title: page.title, url: page.url, ...(projectNote ? { projectNote } : {}) };
   } catch (e) {
     return { published: false, error: e instanceof Error ? e.message : String(e) };
   }
@@ -301,9 +337,9 @@ export async function nudgeReleaseRisks(payload: NudgePayload, context?: ActionC
     return { release: stored.release, posted, failed };
   }
 
-  const { projectKey, projectNote } = await resolveProject(payload, context);
-  if (!projectKey) return { error: 'Ask the user which Jira project key to use (for example SHIP).' };
-  const result = await analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId, accountOf(context));
+  const { resolved, result } = await analyseFor(payload, context);
+  const { projectKey, projectNote } = resolved;
+  if (!result) return { error: 'Ask the user which Jira project key to use (for example SHIP).' };
   if ('error' in result) return { error: result.error, availableReleases: result.versions.map((v) => v.name) };
   const { nudges, more } = planNudges(result.report);
   const release = result.report.version.name;

@@ -9,6 +9,8 @@ export interface Snapshot {
   issues: number;
   /** Made up when the sample release is created, so a new site's History tab is not empty. Labelled in the UI. */
   sample?: boolean;
+  /** Recorded by the daily scheduled check (as the app, no pull request data) rather than by a person. */
+  auto?: boolean;
 }
 
 export interface Trend {
