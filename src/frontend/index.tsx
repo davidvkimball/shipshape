@@ -346,9 +346,10 @@ function App() {
       </Inline>
 
       {result?.error && (
-        <SectionMessage appearance="warning" title="Nothing to check yet">
+        <SectionMessage appearance="warning" title={empty ? 'Nothing to check yet' : 'Shipshape could not read this release'}>
           <Text>{result.error}</Text>
           {empty && <Text>Add issues to a release (Fix versions) and Shipshape scores it here.</Text>}
+          {empty && sample && !sample.canCreate && <Text>A project admin can open this page and click Create a sample release.</Text>}
         </SectionMessage>
       )}
 

@@ -322,7 +322,7 @@ test('publish: agent markdown becomes an escaped Confluence page; bad space repo
 });
 
 // A stateful fake Jira project with no releases, like a judge's test site.
-function emptyProject(opts: { failIssueNumber?: number; noPriority?: boolean; issueTypes?: { name: string }[] } = {}) {
+function emptyProject(opts: { failIssueNumber?: number; noPriority?: boolean; issueTypes?: { name: string }[]; versionStatus?: number } = {}) {
   const versions: { id: string; name: string; releaseDate?: string; released: boolean; archived?: boolean }[] = [];
   const created: any[] = [];
   let linkSeq = 0;
@@ -337,6 +337,7 @@ function emptyProject(opts: { failIssueNumber?: number; noPriority?: boolean; is
     if (path === '/rest/api/3/myself') return { status: 200, body: { accountId: 'me-1', displayName: 'Judge' } };
     if (path === '/rest/api/3/version' && method === 'POST') {
       assert.equal(body.projectId, 777);
+      if (opts.versionStatus) return { status: opts.versionStatus, body: { errorMessages: ['You cannot create versions here.'] } };
       const v = { id: String(20000 + versions.length), name: body.name, releaseDate: body.releaseDate, released: false };
       versions.push(v);
       return { status: 201, body: v };
@@ -466,6 +467,7 @@ test('sample release: a run that failed halfway resumes without duplicates', asy
     const ctx = { ...emptyContext, accountId: 'ctx-7' };
     const first = await call('createSampleRelease', {}, ctx);
     assert.match(first.error, /could not create an issue \(500\)/);
+    assert.doesNotMatch(first.error, /Features > Releases/, 'the Releases hint is only for release errors');
     assert.equal(fake.created.length, 3);
     // The release now exists, so the project is no longer empty: the page offers to finish instead.
     assert.equal((await call('sampleStatus', {}, ctx)).unfinished, true);
@@ -480,6 +482,18 @@ test('sample release: a run that failed halfway resumes without duplicates', asy
     assert.equal(new Set(fake.created.map((i) => i.fields.summary)).size, 10);
     const r = await call('analyse', { versionId: second.versionId }, emptyContext);
     assert.deepEqual(r.report.checks.find((c: any) => c.id === 'blockers').issueKeys, ['EMPTY-6']);
+  } finally {
+    fake.restore();
+  }
+});
+
+test('sample release: a project that refuses new releases gets the team-managed Releases hint', async () => {
+  const fake = emptyProject({ versionStatus: 403 });
+  try {
+    const r = await call('createSampleRelease', {}, emptyContext);
+    assert.match(r.error, /403/);
+    assert.match(r.error, /In a team-managed project, turn on Project settings > Features > Releases first\.$/);
+    assert.equal(fake.versions.length, 0);
   } finally {
     fake.restore();
   }

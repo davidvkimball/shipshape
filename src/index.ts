@@ -110,7 +110,10 @@ resolver.define('createSampleRelease', async ({ context }) => {
   } catch (e) {
     // Only remember an unfinished run if it actually changed something (not, say, a failed first read).
     if (progress.versionId) await kvs.set(key, { progress, done: false });
-    return { error: e instanceof Error ? e.message : String(e) };
+    const message = e instanceof Error ? e.message : String(e);
+    // Team-managed projects reject new versions until the Releases feature is on.
+    const hint = /version|40[03]/i.test(message) ? ' In a team-managed project, turn on Project settings > Features > Releases first.' : '';
+    return { error: `${message}${hint}` };
   } finally {
     await release().catch(() => undefined);
   }
