@@ -2,6 +2,7 @@
 // and prints what the Jira page and the Rovo agent will see. No Jira needed.
 import { scoreRelease } from '../src/core/readiness.ts';
 import { buildReleaseNotes } from '../src/core/notes.ts';
+import { planNudges } from '../src/core/nudge.ts';
 import type { ReleaseIssue } from '../src/core/types.ts';
 import { SAMPLE_ISSUES, SAMPLE_VERSION } from './sample-release.ts';
 
@@ -41,3 +42,8 @@ for (const c of report.checks) {
   console.log(`[${mark[c.level]}] ${c.title}: ${c.detail}${c.issueKeys.length ? ` (${c.issueKeys.join(', ')})` : ''}`);
 }
 console.log(`\n${notes.markdown}`);
+
+// What the Rovo agent's nudge action would preview (nothing is posted here).
+const { nudges, more } = planNudges(report);
+console.log(`Nudge preview (${nudges.length} comment${nudges.length === 1 ? '' : 's'}${more ? `, ${more} more not included` : ''}):`);
+for (const n of nudges) console.log(`  ${n.key}: ${n.text}`);
