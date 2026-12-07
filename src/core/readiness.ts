@@ -15,7 +15,7 @@ const STORY_TYPES = new Set(['story', 'feature', 'new feature', 'improvement']);
 
 /** Most important first: this is the order checks are shown and the headline is picked. */
 const CHECK_ORDER = ['blockers', 'urgent-open', 'unmerged', 'schedule', 'open-bugs', 'empty', 'unassigned', 'stale', 'acceptance', 'unfinished'];
-const LEVEL_RANK: Record<CheckLevel, number> = { fail: 2, warn: 1, pass: 0 };
+const LEVEL_RANK: Record<CheckLevel, number> = { fail: 2, warn: 1, pass: 0, skip: -1 };
 
 export interface ReadinessOptions {
   now?: Date;
@@ -26,9 +26,17 @@ export interface ReadinessOptions {
    * is not available: the code check is then skipped, never guessed.
    */
   pullRequests?: Map<string, string[]>;
+  /** When pullRequests is undefined: show the code check as skipped with this reason (omit to leave it out). */
+  codeCheckSkipped?: string;
 }
 
 /** Done in Jira, but the code is not merged: has PRs, none merged, one still open or draft. */
+/** Why the code merged check could not run, in words a release manager can act on. */
+export function codeCheckSkipReason(issues: ReleaseIssue[]): string {
+  if (!issues.some((i) => i.statusCategory === 'done')) return 'Skipped until an issue in this release is done.';
+  return 'Skipped: no pull requests are linked to the done issues. Connect GitHub or Bitbucket to Jira (and let an admin allow the Teamwork Graph permissions) to check that done work is merged.';
+}
+
 export function unmergedDoneIssues(issues: ReleaseIssue[], pullRequests: Map<string, string[]>): string[] {
   return issues
     .filter((i) => i.statusCategory === 'done')
@@ -133,6 +141,8 @@ export function scoreRelease(
         problem: (n) => `${plural(n, 'issue is', 'issues are')} done in Jira, but the pull request is still open.`,
       }),
     );
+  } else if (options.codeCheckSkipped) {
+    checks.push({ id: 'unmerged', title: 'Code merged', level: 'skip', detail: options.codeCheckSkipped, issueKeys: [], penalty: 0 });
   }
 
   if (requireAcceptance) checks.push(
@@ -238,7 +248,7 @@ export function scoreRelease(
 
 function headline(verdict: Verdict, checks: CheckResult[]): string {
   // Checks arrive sorted, most important problem first.
-  const worst = checks.find((c) => c.level !== 'pass');
+  const worst = checks.find((c) => c.level !== 'pass' && c.level !== 'skip');
   if (verdict === 'ship') return worst ? `Ready to ship. One small thing: ${worst.detail}` : 'Ready to ship. Every check passed.';
   if (verdict === 'almost') return `Almost there. Biggest risk: ${worst?.detail ?? 'a few loose ends.'}`;
   return `Hold the release. ${worst?.detail ?? ''}`.trim();
@@ -253,7 +263,7 @@ export interface IssueRole {
 /** What one issue contributes to the release's problems, in plain words. */
 export function issueRole(report: ReadinessReport, key: string): IssueRole {
   const problems = report.checks
-    .filter((c) => c.level !== 'pass' && c.id !== 'schedule' && c.id !== 'unfinished' && c.issueKeys.includes(key))
+    .filter((c) => c.level !== 'pass' && c.level !== 'skip' && c.id !== 'schedule' && c.id !== 'unfinished' && c.issueKeys.includes(key))
     .map(({ id, title, level }) => ({ id, title, level }));
   const name = report.version.name;
   let summary: string;

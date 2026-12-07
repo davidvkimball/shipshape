@@ -257,3 +257,10 @@ test('code merged check uses Teamwork Graph PR statuses, and is skipped without 
   // Issues with no linked PRs are never penalised.
   assert.deepEqual(unmergedDoneIssues([issue({ key: 'S-9' })], new Map()), []);
 });
+
+test('code check skip reason depends on whether anything is done', async () => {
+  const { codeCheckSkipReason } = await import('../src/core/readiness.ts');
+  const base = { summary: 's', type: 'Story', status: 'x', priority: 'Medium', assignee: null, updated: new Date().toISOString(), descriptionText: '', labels: [], openBlockers: [] };
+  assert.match(codeCheckSkipReason([{ ...base, key: 'A-1', statusCategory: 'new' }]), /until an issue/);
+  assert.match(codeCheckSkipReason([{ ...base, key: 'A-1', statusCategory: 'done' }]), /no pull requests are linked/);
+});

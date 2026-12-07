@@ -1,7 +1,7 @@
 import Resolver from '@forge/resolver';
 import { buildReleaseNotes } from './core/notes';
 import { pickVersion } from './core/map';
-import { issueRole, scoreRelease } from './core/readiness';
+import { codeCheckSkipReason, issueRole, scoreRelease } from './core/readiness';
 import { trendOf } from './core/history';
 import { getIssueFixVersions, getReleaseIssues, getVersions } from './jira';
 import { recordSnapshot } from './history-store';
@@ -23,7 +23,7 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   if (!version) return { versions, noRelease: versions.length === 0, error: `No release found in ${projectKey}${versionQuery ? ` matching "${versionQuery}"` : ''}.` };
   const [issues, config] = await Promise.all([getReleaseIssues(version.id), getConfig(projectKey)]);
   const pullRequests = await getPullRequestStatuses(cloudId, issues);
-  const report = scoreRelease(version, issues, { config, pullRequests });
+  const report = scoreRelease(version, issues, { config, pullRequests, codeCheckSkipped: pullRequests ? undefined : codeCheckSkipReason(issues) });
   const history = await recordSnapshot(projectKey, report);
   return { versions, report, notes: buildReleaseNotes(version, issues, config.skipLabels), history, trend: trendOf(history), skipLabels: config.skipLabels };
 }

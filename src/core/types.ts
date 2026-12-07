@@ -27,7 +27,8 @@ export interface ReleaseVersion {
   released: boolean;
 }
 
-export type CheckLevel = 'pass' | 'warn' | 'fail';
+/** skip: the check could not run here (it costs nothing and says why). */
+export type CheckLevel = 'pass' | 'warn' | 'fail' | 'skip';
 
 export interface CheckResult {
   id: string;

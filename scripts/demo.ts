@@ -33,7 +33,7 @@ const pullRequests = new Map([[keyOf('A'), ['MERGED']], [keyOf('D'), ['OPEN']]])
 const report = scoreRelease(version, issues, { now, pullRequests });
 const notes = buildReleaseNotes(version, issues);
 
-const mark = { pass: 'PASS ', warn: 'WATCH', fail: 'FIX  ' } as const;
+const mark = { pass: 'PASS ', warn: 'WATCH', fail: 'FIX  ', skip: 'SKIP ' } as const;
 console.log(`\n${report.version.name}: ${report.verdict.toUpperCase()} ${report.score}/100`);
 console.log(report.headline);
 console.log(`${report.totals.done}/${report.totals.issues} done, ${report.totals.inProgress} in progress, ${report.totals.todo} to do\n`);

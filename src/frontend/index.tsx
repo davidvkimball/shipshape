@@ -44,7 +44,8 @@ const VERDICT: Record<Verdict, { label: string; appearance: 'success' | 'moved' 
   hold: { label: 'Hold', appearance: 'removed', message: 'error' },
 };
 
-const LEVEL: Record<CheckResult['level'], { label: string; appearance: 'success' | 'moved' | 'removed' }> = {
+const LEVEL: Record<CheckResult['level'], { label: string; appearance: 'success' | 'moved' | 'removed' | 'default' }> = {
+  skip: { label: 'Skipped', appearance: 'default' },
   pass: { label: 'Pass', appearance: 'success' },
   warn: { label: 'Watch', appearance: 'moved' },
   fail: { label: 'Fix', appearance: 'removed' },

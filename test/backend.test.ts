@@ -94,7 +94,13 @@ test('project page: analyse scores the next release with every check wired', asy
 test('code merged check is skipped when the graph has no pull requests', async () => {
   graphMode = 'empty';
   const r = await call('analyse');
-  assert.equal(r.report.checks.find((c: any) => c.id === 'unmerged'), undefined);
+  // Shown, with the reason and what to connect, but it costs nothing and never sets the headline.
+  const code = r.report.checks.find((c: any) => c.id === 'unmerged');
+  assert.equal(code.level, 'skip');
+  assert.equal(code.penalty, 0);
+  assert.match(code.detail, /Connect GitHub or Bitbucket/);
+  assert.equal(r.report.checks.at(-1).id, 'unmerged', 'skipped checks sort last');
+  assert.doesNotMatch(r.report.headline, /Skipped/);
   graphMode = 'prs';
 });
 
