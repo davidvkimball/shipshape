@@ -24,7 +24,9 @@ modules:
   rovo:agent:
     - key: shipshape-agent
       name: Shipshape
-      description: Tells you if a Jira release is ready to ship, what is in the way and what to move to ship on time, drafts customer friendly release notes, and publishes them to Confluence.
+      description: Tells you if a Jira release is ready to ship, what is in the way
+        and what to move to ship on time, drafts customer friendly release
+        notes, and publishes them to Confluence.
       prompt: resource:agent-prompt;prompt.txt
       conversationStarters:
         - Is our next release ready to ship?
@@ -44,29 +46,35 @@ modules:
       name: Check release readiness
       function: fn-check-readiness
       actionVerb: GET
-      description: Scores a Jira release 0 to 100 with the issues behind each risk and their owners and blockers. Also returns the trend, what changed since the last check, the fastest path to Ship it, and how the score works.
+      description: Scores a Jira release 0 to 100 with the issues behind each risk and
+        their owners and blockers. Also returns the trend, what changed since
+        the last check, the fastest path to Ship it, and how the score works.
       inputs:
         projectKey:
           title: Project key
           type: string
           required: false
-          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at, or else the one they last checked.
+          description: The Jira project key, for example SHIP. Leave empty to use the
+            project the user is looking at, or else the one they last checked.
         version:
           title: Release
           type: string
           required: false
-          description: The fix version name, for example 2.4. Leave empty to use the next unreleased version.
+          description: The fix version name, for example 2.4. Leave empty to use the next
+            unreleased version.
     - key: draft-release-notes
       name: Draft release notes
       function: fn-draft-release-notes
       actionVerb: GET
-      description: Builds a release notes draft from the done issues in a Jira fix version, grouped into New, Improved and Fixed.
+      description: Builds a release notes draft from the done issues in a Jira fix
+        version, grouped into New, Improved and Fixed.
       inputs:
         projectKey:
           title: Project key
           type: string
           required: false
-          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at, or else the one they last checked.
+          description: The Jira project key, for example SHIP. Leave empty to use the
+            project the user is looking at, or else the one they last checked.
         version:
           title: Release
           type: string
@@ -76,7 +84,9 @@ modules:
       name: Publish release notes to Confluence
       function: fn-publish-notes
       actionVerb: CREATE
-      description: Creates a Confluence page with release notes in the given space. Pass the final customer friendly markdown if you rewrote the draft; otherwise the draft from the Jira release is used.
+      description: Creates a Confluence page with release notes in the given space.
+        Pass the final customer friendly markdown if you rewrote the draft;
+        otherwise the draft from the Jira release is used.
       inputs:
         spaceKey:
           title: Confluence space key
@@ -87,7 +97,8 @@ modules:
           title: Release notes markdown
           type: string
           required: false
-          description: The release notes to publish, as markdown with a single "# Title" line first. Leave empty to publish the draft for the release.
+          description: The release notes to publish, as markdown with a single "# Title"
+            line first. Leave empty to publish the draft for the release.
         title:
           title: Page title
           type: string
@@ -107,13 +118,17 @@ modules:
       name: Nudge the issues holding the release back
       function: fn-nudge-risks
       actionVerb: CREATE
-      description: Comments on up to 10 issues holding a release back (blocked, unowned, stale, urgent and open, or done with an open pull request). First call returns a preview and a token; posting needs that token, after the user agrees.
+      description: Comments on up to 10 issues holding a release back (blocked,
+        unowned, stale, urgent and open, or done with an open pull request).
+        First call returns a preview and a token; posting needs that token,
+        after the user agrees.
       inputs:
         projectKey:
           title: Project key
           type: string
           required: false
-          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at, or else the one they last checked.
+          description: The Jira project key, for example SHIP. Leave empty to use the
+            project the user is looking at, or else the one they last checked.
         version:
           title: Release
           type: string
@@ -123,18 +138,23 @@ modules:
           title: Confirmation token
           type: string
           required: false
-          description: Leave empty for a preview. Pass the confirmationToken from the preview only after the user has read it and agreed to post.
+          description: Leave empty for a preview. Pass the confirmationToken from the
+            preview only after the user has read it and agreed to post.
     - key: plan-scope-cut
       name: Plan a scope cut
       function: fn-plan-scope-cut
       actionVerb: UPDATE
-      description: Finds the open issues to move to the next release so this one reaches Ship it, by re-scoring the release without each one. First call returns a preview and a token; moving needs that token, after the user agrees.
+      description: Finds the open issues to move to the next release so this one
+        reaches Ship it, by re-scoring the release without each one. First call
+        returns a preview and a token; moving needs that token, after the user
+        agrees.
       inputs:
         projectKey:
           title: Project key
           type: string
           required: false
-          description: The Jira project key, for example SHIP. Leave empty to use the project the user is looking at, or else the one they last checked.
+          description: The Jira project key, for example SHIP. Leave empty to use the
+            project the user is looking at, or else the one they last checked.
         version:
           title: Release
           type: string
@@ -144,7 +164,9 @@ modules:
           title: Confirmation token
           type: string
           required: false
-          description: Leave empty for a preview. Pass the confirmationToken from the preview only after the user has read it and agreed to move the issues.
+          description: Leave empty for a preview. Pass the confirmationToken from the
+            preview only after the user has read it and agreed to move the
+            issues.
   scheduledTrigger:
     - key: shipshape-daily-snapshot
       function: fn-daily-snapshot
@@ -193,4 +215,4 @@ app:
       required: true
     confluence:
       required: false
-  id: ari:cloud:ecosystem::app/REPLACE-WITH-forge-register
+  id: ari:cloud:ecosystem::app/4e6d5fbd-9dc5-4d84-ae79-6a2926ce5c9e
