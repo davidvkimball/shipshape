@@ -49,10 +49,11 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 - `jira:projectPage` in UI Kit (`src/frontend/index.tsx`)
 - `jira:projectSettingsPage` in UI Kit (`src/frontend/settings.tsx`): per project rules, saved in Forge storage, editable only by project admins (checked on the server)
 - `jira:issuePanel` in UI Kit (`src/frontend/issue.tsx`): on any issue, see the release verdict and whether this issue is holding it up
-- `rovo:agent` with four actions: Check release readiness, Draft release notes, Publish release notes to Confluence, and Nudge the issues holding the release back (a Jira comment on each, previewed first and posted only after the user says yes)
-- Jira and Confluence REST APIs through `@forge/api` as the signed in user, so everyone sees only what they already can. Scopes: `read:jira-work`, `write:jira-work` and `manage:jira-project` (only for the optional sample release button: issues, links and the release itself), `storage:app`, `read:space:confluence`, `write:page:confluence`
+- `rovo:agent` (works from global Rovo chat too: with no project named it uses the project the user last opened, or the one with the most recent unreleased work, and says which) with four actions: Check release readiness, Draft release notes, Publish release notes to Confluence, and Nudge the issues holding the release back (a Jira comment on each, previewed first and posted only after the user says yes)
+- Jira and Confluence REST APIs through `@forge/api` as the signed in user, so everyone sees only what they already can (the daily snapshot is the one exception: it reads releases as the app and only stores a score). Scopes: `read:jira-work`, `write:jira-work` and `manage:jira-project` (only for the optional sample release button: issues, links and the release itself), `storage:app`, `read:space:confluence`, `write:page:confluence`
 - Teamwork Graph (Preview) through `requestTeamworkGraph` and the curated `jiraWorkItemLinkedExternalPullRequests` query, batched with GraphQL aliases, scopes `read:graph:issue:jira` and `read:graph:pull-request:external`. If the graph returns nothing, the check is skipped instead of guessed.
 - Forge key value storage keeps one score snapshot per release per day, so the page and the agent can show the trend ("Up 34 points since Dec 3")
+- `scheduledTrigger` (daily): as the app, snapshots every unreleased release someone has checked, so the History tab fills in on days nobody opens it. It never replaces a person's check that day (the app cannot see pull requests, so its snapshots skip the Code merged check and are marked auto), and it stops tracking releases that shipped or were deleted
 - No external egress and no outside servers: it runs entirely on Atlassian
 
 ## Develop
