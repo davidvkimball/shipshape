@@ -81,7 +81,8 @@ export function trendOf(history: Snapshot[]): Trend | null {
 
 /** Checks whose issue keys are worth comparing day to day ("unfinished" and "schedule" list all open work, so they would only add noise). */
 export const COMPARED_CHECKS = ['blockers', 'urgent-open', 'open-bugs', 'unmerged', 'unassigned', 'stale', 'acceptance'] as const;
-const MAX_KEYS = 15;
+/** A check flagging more than this is stored cut short, and is then not compared (it would show false changes). */
+export const MAX_KEYS = 100;
 
 /** Issue keys flagged per check. A check that passed is stored with no keys; one that did not run is left out. */
 export function riskKeys(report: ReadinessReport): Record<string, string[]> {
@@ -117,7 +118,10 @@ function list(items: RiskChange[], max = 4): string {
  */
 export function changesSince(history: Snapshot[], report: ReadinessReport): Changes | null {
   const today = report.generatedAt.slice(0, 10);
-  const prev = [...history].reverse().find((h) => h.date < today && !h.sample && h.risks);
+  // Only a person's earlier check, at least 12 hours old: sample days and the app's daily
+  // snapshots (no pull request data, and the app may see issues this user cannot) are never compared.
+  const cutoff = Date.parse(report.generatedAt) - 12 * 3_600_000;
+  const prev = [...history].reverse().find((h) => h.date < today && !h.sample && !h.auto && h.risks && Date.parse(h.at) <= cutoff);
   if (!prev?.risks) return null;
   const now = riskKeys(report);
   const titles = new Map(report.checks.map((c) => [c.id, c.title]));
@@ -126,7 +130,7 @@ export function changesSince(history: Snapshot[], report: ReadinessReport): Chan
   for (const id of COMPARED_CHECKS) {
     const before = prev.risks[id];
     const after = now[id];
-    if (!before || !after) continue;
+    if (!before || !after || before.length >= MAX_KEYS || after.length >= MAX_KEYS) continue;
     const check = titles.get(id) ?? id;
     for (const key of before) if (!after.includes(key)) cleared.push({ key, check });
     for (const key of after) if (!before.includes(key)) added.push({ key, check });

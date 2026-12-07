@@ -41,7 +41,11 @@ export async function recordDailySnapshot(projectKey: string, report: ReadinessR
   const history = ((await kvs.get<Snapshot[]>(key)) ?? []) as Snapshot[];
   const today = report.generatedAt.slice(0, 10);
   if (history.some((h) => h.date === today && !h.sample)) return false;
-  const next = addSnapshot(history, report).map((h) => (h.date === today ? { ...h, auto: true } : h));
+  // No risk keys: the app may see issues the next person cannot, and auto days are never compared.
+  const next = addSnapshot(history, report).map((h) => (h.date === today ? { ...h, auto: true, risks: undefined } : h));
+  // Re-read just before writing, so a person's check that landed meanwhile is never replaced.
+  const fresh = ((await kvs.get<Snapshot[]>(key)) ?? []) as Snapshot[];
+  if (fresh.some((h) => h.date === today && !h.sample)) return false;
   await kvs.set(key, next);
   return true;
 }

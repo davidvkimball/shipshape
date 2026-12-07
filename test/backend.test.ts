@@ -221,6 +221,25 @@ test('what changed since the last check: page and agent both say which risks cle
   assert.match(agent.sinceLastCheck, /cleared SHIP-9 \(Owners\); new SHIP-2 \(Owners\)/);
 });
 
+test('daily scheduled check: a release the app cannot read is dropped after a week of failures', async () => {
+  const kv = (globalThis as any).__kvs as Map<string, unknown>;
+  kv.set('tracked-releases', [{ projectKey: 'HIDDEN', versionId: '1', failures: 5 }]);
+  await be.dailySnapshots();
+  assert.deepEqual(kv.get('tracked-releases'), [{ projectKey: 'HIDDEN', versionId: '1', failures: 6 }]);
+  await be.dailySnapshots();
+  assert.deepEqual(kv.get('tracked-releases'), []);
+});
+
+test('global Rovo chat: a brief Jira error does not forget the remembered project', async () => {
+  const kv = (globalThis as any).__kvs as Map<string, unknown>;
+  const inner = (globalThis as any).__fake.jira;
+  (globalThis as any).__fake.jira = (path: string, init?: any) => (path.includes('/project/SHIP/versions') ? { status: 503, body: { message: 'busy' } } : inner(path, init));
+  kv.set('last-project:judge-8', 'SHIP');
+  await assert.rejects(be.checkReadiness({}, { accountId: 'judge-8' }), /503/);
+  assert.equal(kv.get('last-project:judge-8'), 'SHIP');
+  (globalThis as any).__fake.jira = inner;
+});
+
 test('daily scheduled check: snapshots tracked releases nobody checked today, never replaces a person\'s check', async () => {
   const kv = (globalThis as any).__kvs as Map<string, unknown>;
   await call('analyse');
@@ -235,16 +254,17 @@ test('daily scheduled check: snapshots tracked releases nobody checked today, ne
   assert.equal(second.recorded, 1);
   const today = (kv.get('history:SHIP:10010') as any[]).at(-1);
   assert.equal(today.auto, true);
+  assert.equal(today.risks, undefined, 'the app stores no issue keys a person might not be allowed to see');
   assert.equal(today.date, new Date().toISOString().slice(0, 10));
   // A release that no longer exists (or shipped) stops being tracked; a slow run keeps the rest for tomorrow.
   kv.set('tracked-releases', [{ projectKey: 'SHIP', versionId: '10001' }, { projectKey: 'SHIP', versionId: '424242' }, { projectKey: 'SHIP', versionId: '10010' }]);
   let t = 0;
-  const slow = await be.dailySnapshots(undefined, undefined, () => (t += 7_000));
+  const slow = await be.dailySnapshots(undefined, undefined, () => (t += 15_000));
   assert.deepEqual((kv.get('tracked-releases') as any[]).map((x) => x.versionId), ['10010']);
   assert.equal(slow.tracked, 1);
   kv.set('tracked-releases', [{ projectKey: 'SHIP', versionId: '10010' }, { projectKey: 'SHIP', versionId: '10011' }]);
   t = 0;
-  await be.dailySnapshots(undefined, undefined, () => (t += 20_000));
+  await be.dailySnapshots(undefined, undefined, () => (t += 50_000));
   assert.deepEqual((kv.get('tracked-releases') as any[]).map((x) => x.versionId), ['10010', '10011'], 'out of time: nothing dropped');
 });
 

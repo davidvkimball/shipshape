@@ -386,6 +386,9 @@ function App() {
                     colorAccessor="series"
                   />
                 )}
+                {result?.history?.some((h) => h.auto) && (
+                  <Text size="small">Days nobody opened Shipshape were recorded by the daily check, which cannot see pull requests, so it skips the Code merged check.</Text>
+                )}
                 {result?.history?.some((h) => h.sample) && (
                   <Text size="small">{`Sample data before ${result.history.find((h) => !h.sample)?.date ?? 'today'}: added with the sample release so the chart has a shape. Real checks are saved once a day from then on.`}</Text>
                 )}

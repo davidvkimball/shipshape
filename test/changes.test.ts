@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { changesSince, riskKeys } from '../src/core/history.ts';
+import { changesSince, riskKeys, MAX_KEYS } from '../src/core/history.ts';
 import type { Snapshot } from '../src/core/history.ts';
 import type { CheckResult, ReadinessReport } from '../src/core/types.ts';
 
@@ -36,4 +36,13 @@ test('changesSince ignores sample days and snapshots without risk data', () => {
   assert.equal(changesSince([snap('2026-12-05', 30, { blockers: ['A-1'] }, { sample: true }), snap('2026-12-04', 25)], report(40, [])), null);
   const flat = changesSince([snap('2026-12-05', 40, { stale: [] })], report(40, [check('stale', 'pass')]))!;
   assert.equal(flat.summary, 'Since Dec 5: score unchanged; no risks came or went.');
+});
+
+test('changesSince never compares with the app\'s daily snapshots, cut-short lists, or a check under 12 hours old', () => {
+  const now = report(40, [check('blockers', 'fail', ['A-1'])], '2026-12-06T02:00:00Z');
+  assert.equal(changesSince([snap('2026-12-05', 50, { blockers: [] }, { auto: true })], now), null, 'auto');
+  assert.equal(changesSince([snap('2026-12-05', 50, { blockers: [] }, { at: '2026-12-05T23:50:00Z' })], now), null, 'minutes ago, across midnight UTC');
+  const many = Array.from({ length: MAX_KEYS }, (_, i) => `A-${i + 100}`);
+  const c = changesSince([snap('2026-12-04', 50, { blockers: many })], now)!;
+  assert.deepEqual([c.cleared, c.added], [[], []], 'a cut-short list is not compared');
 });

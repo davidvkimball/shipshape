@@ -4,6 +4,8 @@ import { kvs } from '@forge/kvs';
 export interface TrackedRelease {
   projectKey: string;
   versionId: string;
+  /** Daily runs in a row that failed (for example the app cannot see the project). */
+  failures?: number;
 }
 
 const KEY = 'tracked-releases';

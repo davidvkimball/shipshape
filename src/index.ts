@@ -223,8 +223,9 @@ async function analyseFor(payload: ActionPayload, context?: ActionContext) {
     try {
       const result = await run(resolved.projectKey);
       if (!('error' in result && result.noRelease)) return { resolved, result };
-    } catch {
-      // fall through
+    } catch (e) {
+      // Forget the project only if it is gone or hidden from this user; a brief Jira error is just reported.
+      if (!/\((?:401|403|404)\)/.test(e instanceof Error ? e.message : String(e))) throw e;
     }
     const accountId = accountOf(context);
     if (accountId) await kvs.delete(lastProjectKey(accountId)).catch(() => undefined);
