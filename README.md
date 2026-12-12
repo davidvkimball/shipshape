@@ -2,6 +2,8 @@
 
 **Know if your release is ready before standup does.**
 
+Judges: [try it in 5 minutes](#for-judges-try-it-in-5-minutes) (install link, sample release, Rovo prompts).
+
 Shipshape is a Forge app for Jira with a Rovo agent. Pick a fix version and it reads the work in it: what is blocked, what high priority work is still open, which bugs are hanging around, which stories have no acceptance criteria, who owns nothing, what has gone stale, and whether the release date is realistic. You get a score out of 100, a plain verdict (Ship it, Almost, Hold), and the issue keys behind every warning. It also drafts release notes from the work that is actually done.
 
 ![Shipshape at a glance: release score, blocked work, open bugs, trend and release notes](docs/cover.png)
