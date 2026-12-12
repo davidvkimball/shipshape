@@ -151,6 +151,23 @@ test('pickVersion prefers names, then the next unreleased version', () => {
   assert.equal(pickVersion(versions, 'nope'), undefined);
 });
 
+test('pickVersion ranks a name that starts with the query above a partial match', () => {
+  const versions: ReleaseVersion[] = [
+    { id: '10', name: '12.0', releaseDate: '2026-11-01', released: false },
+    { id: '11', name: '2.4 Spring Menu', releaseDate: '2026-12-20', released: false },
+    { id: '12', name: '20.1', releaseDate: '2027-01-10', released: false },
+    { id: '13', name: 'Holiday hotfix', releaseDate: '2026-12-15', released: true },
+    { id: '14', name: 'Holiday menu', releaseDate: '2026-12-24', released: false },
+  ];
+  assert.equal(pickVersion(versions, '2')!.id, '11'); // not 12.0 or 20.1
+  assert.equal(pickVersion(versions, '2.4')!.id, '11');
+  assert.equal(pickVersion(versions, 'spring menu')!.id, '11');
+  assert.equal(pickVersion(versions, 'menu')!.id, '11'); // whole word; both unreleased, first listed
+  assert.equal(pickVersion(versions, 'holiday')!.id, '14'); // unreleased before released
+  assert.equal(pickVersion(versions, '0.1')!.id, '12'); // partial match still works
+  assert.equal(pickVersion(versions, '2.4 (spring'), undefined); // regex characters are safe
+});
+
 test('checks are ordered fail first and the headline names blockers', () => {
   const r = scoreRelease(
     version,

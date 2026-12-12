@@ -83,14 +83,29 @@ export function mapVersion(v: JiraVersion): ReleaseVersion {
   return { id: String(v.id), name: v.name, releaseDate: v.releaseDate ?? null, released: Boolean(v.released) };
 }
 
-/** Pick the version a user most likely means: exact name, then partial, then the next unreleased one. */
+/**
+ * Pick the version a user most likely means: exact name or id, then a name that starts with
+ * the query ("2.4" for "2.4 Spring Menu"), then the query as a whole word ("spring menu"),
+ * then any partial match; within each, unreleased versions first. With no query, the next
+ * unreleased one. So "2" finds "2.4" before "12.0".
+ */
 export function pickVersion(versions: ReleaseVersion[], query?: string): ReleaseVersion | undefined {
   const q = query?.trim().toLowerCase();
   if (q) {
-    return (
-      versions.find((v) => v.name.toLowerCase() === q || v.id === q) ??
-      versions.find((v) => v.name.toLowerCase().includes(q))
-    );
+    const exact = versions.find((v) => v.name.toLowerCase() === q || v.id === q);
+    if (exact) return exact;
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const word = new RegExp(`(^|[^a-z0-9])${escaped}($|[^a-z0-9])`);
+    const tiers: Array<(name: string) => boolean> = [
+      (name) => name.startsWith(q) && !/[0-9]/.test(name.charAt(q.length) || ''),
+      (name) => word.test(name),
+      (name) => name.includes(q),
+    ];
+    for (const matches of tiers) {
+      const found = versions.filter((v) => matches(v.name.toLowerCase()));
+      if (found.length) return found.find((v) => !v.released) ?? found[0];
+    }
+    return undefined;
   }
   const upcoming = versions
     .filter((v) => !v.released)
