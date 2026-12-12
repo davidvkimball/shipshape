@@ -4,6 +4,8 @@
 
 Shipshape is a Forge app for Jira with a Rovo agent. Pick a fix version and it reads the work in it: what is blocked, what high priority work is still open, which bugs are hanging around, which stories have no acceptance criteria, who owns nothing, what has gone stale, and whether the release date is realistic. You get a score out of 100, a plain verdict (Ship it, Almost, Hold), and the issue keys behind every warning. It also drafts release notes from the work that is actually done.
 
+![Shipshape at a glance: release score, blocked work, open bugs, trend and release notes](docs/cover.png)
+
 It tracks the score day by day, so you can see a release getting healthier, or not:
 
 - **Since the last check:** which risks were cleared and which are new, compared with the last check of this release on an earlier day (at least 12 hours old), by anyone on the team. A re-check in the same sitting says what changed since your check a moment ago. "Since Dec 5: score up 12; cleared SHIP-7 (Owners); new SHIP-9 (Blocked work)."
