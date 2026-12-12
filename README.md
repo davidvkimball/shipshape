@@ -83,7 +83,7 @@ pnpm typecheck
 pnpm demo        # prints a full report for a sample release, no Jira needed
 ```
 
-Deploy to your own developer site:
+Deploy to your own developer site (for Codegeist, get a Rovo-enabled one with `forge site provision`):
 
 ```sh
 forge register   # once, writes the app id into manifest.yml
