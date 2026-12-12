@@ -23,7 +23,7 @@ import { trackRelease } from './tracked-store';
 
 export { dailySnapshots } from './daily';
 
-async function analyse(projectKey: string, versionQuery?: string, cloudId?: string, accountId?: string) {
+async function analyse(projectKey: string, versionQuery?: string, cloudId?: string, accountId?: string, withCut = true) {
   const versions = await getVersions(projectKey);
   // The project exists and the user can see it: remember it for global Rovo chat.
   await rememberProject(accountId, projectKey);
@@ -37,7 +37,8 @@ async function analyse(projectKey: string, versionQuery?: string, cloudId?: stri
   // Unreleased releases someone looks at get a daily snapshot from the scheduled check.
   if (!version.released) await trackRelease(projectKey, version.id);
   // The scope cut as one read-only line for the page (the agent action does the moving). Small budget: this runs on every page load.
-  const plan = version.released || report.verdict === 'ship' ? undefined : planCuts(scoreRelease, version, issues, options, 3000);
+  // Agent actions skip it (withCut false): none of them shows this line, and plan-scope-cut runs its own, larger search.
+  const plan = !withCut || version.released || report.verdict === 'ship' ? undefined : planCuts(scoreRelease, version, issues, options, 3000);
   const target = plan?.improvesVerdict ? nextRelease(version, versions) : undefined;
   const cut = plan?.improvesVerdict
     ? { verdictAfter: plan.verdictAfter, scoreAfter: plan.scoreAfter, keys: plan.cuts.map((c) => c.key), highPriority: plan.cuts.filter((c) => c.highPriority).map((c) => c.key), ...(target ? { target: target.name } : {}) }
@@ -238,7 +239,7 @@ async function resolveProject(payload: ActionPayload, context?: ActionContext, s
 async function analyseFor(payload: ActionPayload, context?: ActionContext) {
   let resolved = await resolveProject(payload, context);
   if (!resolved.projectKey) return { resolved };
-  const run = (projectKey: string) => analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId, accountOf(context));
+  const run = (projectKey: string) => analyse(projectKey, payload.version, payload.context?.cloudId ?? context?.cloudId, accountOf(context), false);
   if (resolved.source === 'last') {
     try {
       const result = await run(resolved.projectKey);
