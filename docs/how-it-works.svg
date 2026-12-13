@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Adwaita Sans, Liberation Sans, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1500" height="1000" viewBox="0 0 1500 1000" font-family="Liberation Sans, Arial, sans-serif">
   <defs>
     <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto"><path d="M0 0L10 5L0 10z" fill="#9FB3C8"/></marker>
   </defs>
@@ -34,7 +34,7 @@
 
   <rect x="570" y="670" width="360" height="190" fill="#6E5DC6"/>
   <text x="600" y="725" fill="#FFFFFF" font-size="30" font-weight="600" letter-spacing="1">FORGE STORAGE</text>
-  <text x="600" y="785" fill="#FFFFFF" font-size="27" font-weight="300">Daily snapshot (scheduled)</text>
+  <text x="600" y="785" fill="#FFFFFF" font-size="27" font-weight="300">Daily score snapshot</text>
   <text x="600" y="835" fill="#FFFFFF" font-size="27" font-weight="300">Team rules per project</text>
 
   <!-- Column 3: surfaces -->
@@ -47,11 +47,11 @@
     <text x="1090" y="490" fill="#44546F">Blocked by? Blocking?</text>
     <rect x="1060" y="540" width="360" height="130" fill="#FFFFFF"/>
     <text x="1090" y="592" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">ROVO AGENT</text>
-    <text x="1090" y="640" fill="#44546F">Go or no-go, nudges</text>
+    <text x="1090" y="640" fill="#44546F">Verdict, nudges, cuts</text>
     <rect x="1060" y="690" width="360" height="170" fill="#E2B203"/>
     <text x="1090" y="742" fill="#172B4D" font-size="26" font-weight="600" letter-spacing="1">CONFLUENCE + JIRA</text>
     <text x="1090" y="790" fill="#172B4D">Release notes page;</text>
-    <text x="1090" y="830" fill="#172B4D">Jira comments, approved</text>
+    <text x="1090" y="830" fill="#172B4D">Approved changes</text>
   </g>
 
   <g stroke="#9FB3C8" stroke-width="4" fill="none" marker-end="url(#a)">

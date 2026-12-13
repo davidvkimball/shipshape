@@ -71,6 +71,8 @@ Done issues are grouped into New, Improved and Fixed. Ticket tags like `[WEB]` o
 
 ## Built on Forge
 
+![How Shipshape works: Jira context in, one tested TypeScript core, out to the project page, issue panel and Rovo agent](docs/how-it-works.png)
+
 - `jira:projectPage` in UI Kit (`src/frontend/index.tsx`): verdict, fastest path, and when moving work out would give a better verdict, an "Or move work out" line naming the issues (read-only; the agent moves them after you approve)
 - `jira:projectSettingsPage` in UI Kit (`src/frontend/settings.tsx`): per project rules, saved in Forge storage, editable only by project admins (checked on the server)
 - `jira:issuePanel` in UI Kit (`src/frontend/issue.tsx`): on any issue, see the release verdict and whether this issue is holding it up
