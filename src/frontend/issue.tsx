@@ -73,7 +73,7 @@ function IssuePanel() {
       )}
       {result.role.blockedBy.length > 0 && <KeyLinks label="Waiting on" keys={result.role.blockedBy} />}
       {result.role.blocks.length > 0 && <KeyLinks label="Blocking" keys={result.role.blocks} />}
-      <Text size="small">{`Release: ${result.headline}`}</Text>
+      <Text size="small">{result.headline}</Text>
     </Stack>
   );
 }
