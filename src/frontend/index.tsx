@@ -133,7 +133,7 @@ function PathList({ path, cut }: { path?: FastestPath; cut?: AnalyseResult['cut'
               <Strong>{`Fastest way to ${LABEL[path.target]}`}</Strong>
             </Text>
             {path.steps.map((s, i) => (
-              <Text key={s.title}>{`${i + 1}. ${s.title}${s.issueKeys.length ? ` (${s.issueKeys.slice(0, 4).join(', ')}${s.issueKeys.length > 4 ? ', ...' : ''})` : ''}${s.points ? `, +${s.points}` : ''}`}</Text>
+              <Text key={s.title}>{`${i + 1}. ${s.title}${s.issueKeys.length ? ` (${s.issueKeys.slice(0, 4).join(', ')}${s.issueKeys.length > 4 ? ', ...' : ''})` : ''}${s.points ? `, +${s.points} pts` : ''}`}</Text>
             ))}
             <Text size="small">{`Score after: ${path.scoreAfter}`}</Text>
           </>
@@ -316,7 +316,7 @@ function App() {
       }
       setSample((s) => (s ? { ...s, unfinished: false } : s));
       // Point a first-time visitor (often a judge) at the two best next steps.
-      const tryNext = r.blockedKey ? `Sample ready. Try this next: open ${r.blockedKey} to see why it holds the release, then ask the Shipshape agent in Rovo "What is the fastest way to get to Ship it?"` : 'Sample ready.';
+      const tryNext = r.blockedKey ? `Sample ready. Next: open ${r.blockedKey} and click Release readiness under the title to see why it holds the release. Then ask the Shipshape agent in Rovo "What is the fastest way to get to Ship it?"` : 'Sample ready.';
       setSeedMessage([tryNext, ...warnings].join(' '));
       // Picking the release loads it (see the effect above). Jira search can lag a moment
       // behind brand new issues, so check once more shortly after, unless the user moved on.
@@ -355,14 +355,16 @@ function App() {
             placeholder="Pick a release"
           />
         </Box>
-        <Button onClick={() => load(versionId)} isDisabled={loading}>
-          {loading ? 'Checking' : 'Check again'}
-        </Button>
+        {!empty && (
+          <Button onClick={() => load(versionId)} isDisabled={loading}>
+            {loading ? 'Checking' : 'Check again'}
+          </Button>
+        )}
       </Inline>
 
       {result?.error && (
-        <SectionMessage appearance="warning" title={empty ? 'Nothing to check yet' : 'Shipshape could not read this release'}>
-          <Text>{result.error}</Text>
+        <SectionMessage appearance={empty ? 'information' : 'warning'} title={empty ? 'Nothing to check yet' : 'Shipshape could not read this release'}>
+          {!empty && <Text>{result.error}</Text>}
           {empty && <Text>Add issues to a release (Fix versions) and Shipshape scores it here.</Text>}
           {empty && sample && !sample.canCreate && <Text>A project admin can open this page and click Create a sample release.</Text>}
         </SectionMessage>
@@ -433,7 +435,7 @@ function App() {
                   <NotesPreview notes={result?.notes} />
                   <Inline>
                     <Button appearance="subtle" onClick={() => setShowMarkdown((v) => !v)}>
-                      {showMarkdown ? 'Hide markdown' : 'Show markdown to copy'}
+                      {showMarkdown ? 'Hide text' : 'Copy as text'}
                     </Button>
                   </Inline>
                   {showMarkdown && <CodeBlock language="markdown" text={result?.notes?.markdown ?? ''} />}
@@ -441,7 +443,7 @@ function App() {
                     <Box xcss={xcss({ width: '160px' })}>
                       <Textfield
                         id="space-key"
-                        placeholder="Space key"
+                        placeholder="Space key, e.g. ENG"
                         value={spaceKey}
                         onChange={(e) => {
                           setSpaceKey(String(e.target.value ?? ''));

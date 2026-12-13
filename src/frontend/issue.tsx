@@ -56,7 +56,7 @@ function IssuePanel() {
           {VERDICT[result.verdict].label}
         </Lozenge>
         <Text>
-          <Strong>{`${result.release}: ${result.score}/100`}</Strong>
+          <Strong>{`Release ${result.release}: ${result.score}/100`}</Strong>
         </Text>
       </Inline>
       <SectionMessage appearance={holding ? 'warning' : 'success'}>
@@ -73,7 +73,7 @@ function IssuePanel() {
       )}
       {result.role.blockedBy.length > 0 && <KeyLinks label="Waiting on" keys={result.role.blockedBy} />}
       {result.role.blocks.length > 0 && <KeyLinks label="Blocking" keys={result.role.blocks} />}
-      <Text size="small">{result.headline}</Text>
+      <Text size="small">{`Release: ${result.headline}`}</Text>
     </Stack>
   );
 }
