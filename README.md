@@ -44,6 +44,7 @@ Hold the release. 1 issue is still blocked by open work.
 [WATCH] Owners: 1 open issue has nobody assigned. (SHIP-7)
 [WATCH] Clear acceptance criteria: 1 story has no acceptance criteria, so testers have to guess. (SHIP-6)
 ...
+[SKIP ] Code merged: Skipped: no pull request data came back from the Teamwork Graph. (...)
 Fastest way to Almost: finish the blocking work (SHIP-7, +15), then fix high priority work still open (SHIP-6, SHIP-7, +20), reaching 73.
 ```
 

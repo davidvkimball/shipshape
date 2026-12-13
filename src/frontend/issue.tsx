@@ -56,7 +56,7 @@ function IssuePanel() {
           {VERDICT[result.verdict].label}
         </Lozenge>
         <Text>
-          <Strong>{`Release ${result.release}: ${result.score}/100`}</Strong>
+          <Strong>{`${/^release\b/i.test(result.release ?? '') ? '' : 'Release '}${result.release}: ${result.score}/100`}</Strong>
         </Text>
       </Inline>
       <SectionMessage appearance={holding ? 'warning' : 'success'}>

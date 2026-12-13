@@ -355,11 +355,9 @@ function App() {
             placeholder="Pick a release"
           />
         </Box>
-        {!empty && (
-          <Button onClick={() => load(versionId)} isDisabled={loading}>
-            {loading ? 'Checking' : 'Check again'}
-          </Button>
-        )}
+        <Button onClick={() => load(versionId)} isDisabled={loading}>
+          {loading ? 'Checking' : empty ? 'Check for releases' : 'Check again'}
+        </Button>
       </Inline>
 
       {result?.error && (

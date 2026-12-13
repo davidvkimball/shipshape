@@ -1,6 +1,6 @@
 // Offline preview: runs the real scoring and notes code on the sample release
 // and prints what the Jira page and the Rovo agent will see. No Jira needed.
-import { fastestPath, pathSummary, scoreRelease } from '../src/core/readiness.ts';
+import { fastestPath, pathSummary, codeCheckSkipReason, scoreRelease } from '../src/core/readiness.ts';
 import { buildReleaseNotes } from '../src/core/notes.ts';
 import { planNudges } from '../src/core/nudge.ts';
 import { planCuts } from '../src/core/cutlist.ts';
@@ -34,7 +34,7 @@ const version = { id: '10010', name: SAMPLE_VERSION.name, releaseDate, released:
 // --github pretends a connected GitHub has linked PRs: SHIP-4 is done in Jira but its PR is still open.
 const withGithub = process.argv.includes('--github');
 const pullRequests = withGithub ? new Map([[keyOf('A'), ['MERGED']], [keyOf('D'), ['OPEN']]]) : undefined;
-const report = scoreRelease(version, issues, { now, pullRequests });
+const report = scoreRelease(version, issues, { now, pullRequests, codeCheckSkipped: withGithub ? undefined : codeCheckSkipReason(issues) });
 const notes = buildReleaseNotes(version, issues);
 
 const mark = { pass: 'PASS ', warn: 'WATCH', fail: 'FIX  ', skip: 'SKIP ' } as const;
