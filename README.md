@@ -2,33 +2,9 @@
 
 **Know if your release is ready before standup does.**
 
-Judges: [try it in 5 minutes](#for-judges-try-it-in-5-minutes) (install link, sample release, Rovo prompts).
-
 Shipshape is a Forge app for Jira with a Rovo agent. Pick a fix version and it reads the work in it: what is blocked, what high priority work is still open, which bugs are hanging around, which stories have no acceptance criteria, who owns nothing, what has gone stale, and whether the release date is realistic. You get a score out of 100, a plain verdict (Ship it, Almost, Hold), and the issue keys behind every warning. It also drafts release notes from the work that is actually done.
 
 ![Shipshape at a glance: release score, blocked work, open bugs, trend and release notes](docs/cover.png)
-
-It tracks the score day by day, so you can see a release getting healthier, or not:
-
-- **Since the last check:** which risks were cleared and which are new, compared with the last check of this release on an earlier day (at least 12 hours old), by anyone on the team. A re-check in the same sitting says what changed since your check a moment ago. "Since Dec 5: score up 12; cleared SHIP-7 (Owners); new SHIP-9 (Blocked work)."
-- **At this pace:** when the score should cross the Ship it line, against the release date. "At this pace (about 4 points a day) the score reaches 85, the Ship it line, around Dec 19, 9 days after the release date (Dec 10)."
-
-Open any issue and the Release readiness panel tells you if that issue is holding up its release, and why: what it is waiting on, or which issues it is blocking, with links both ways.
-
-Ask the Shipshape agent in Rovo "Is our next release ready to ship?": its prompt asks for an answer under 120 words, with three next steps that name who should act. Ask "What is the fastest way to get to Ship it?" and it gets the checks to fix in order, the points each is worth, and the score you reach. Ask it to nudge the owners and it previews a comment for each issue holding the release back (each comment starts with an @mention of the assignee) and posts only after you say yes.
-
-What it says about the sample release with GitHub connected (simulated in `pnpm demo`, which runs the same code offline with a made-up pull request map). A fresh sample on a site without GitHub scores about 40, with Code merged skipped.
-
-```text
-2.4 Spring Menu: HOLD 30/100
-Hold the release. 1 issue is still blocked by open work.
-[FIX  ] Blocked work: 1 issue is still blocked by open work. (SHIP-6)
-[FIX  ] High priority work still open: 2 high priority issues are not done yet. (SHIP-6, SHIP-7)
-[WATCH] Code merged: 1 issue is done in Jira, but the pull request is still open. (SHIP-4)
-[WATCH] Owners: 1 open issue has nobody assigned. (SHIP-7)
-...
-Fastest way to Almost: finish the blocking work (SHIP-7, +15), then fix high priority work still open (SHIP-6, SHIP-7, +20), reaching 65.
-```
 
 ## For judges: try it in 5 minutes
 
@@ -41,6 +17,33 @@ Fastest way to Almost: finish the blocking work (SHIP-7, +15), then fix high pri
 Optional: **Project settings > Shipshape** (admins) to change the rules; the score follows.
 
 Why the app asks for `write:jira-work` and `manage:jira-project`: only to create the sample release, post the comments you approve, and move the issues you approve to another release. Everything runs as you, on Atlassian, with no outside servers, except the daily score snapshot, which runs as the app.
+
+## What else it does
+
+It tracks the score day by day, so you can see a release getting healthier, or not:
+
+- **Since the last check:** which risks were cleared and which are new, compared with the last check of this release on an earlier day (at least 12 hours old), by anyone on the team. A re-check in the same sitting says what changed since your check a moment ago. "Since Dec 5: score up 12; cleared SHIP-7 (Owners); new SHIP-9 (Blocked work)."
+- **At this pace:** when the score should cross the Ship it line, against the release date. "At this pace (about 4 points a day) the score reaches 85, the Ship it line, around Dec 19, 9 days after the release date (Dec 10)."
+
+Open any issue and the Release readiness panel tells you if that issue is holding up its release, and why: what it is waiting on, or which issues it is blocking, with links both ways.
+
+Ask the Shipshape agent in Rovo "Is our next release ready to ship?": its prompt asks for an answer under 120 words, with three next steps that name who should act. Ask "What is the fastest way to get to Ship it?" and it gets the checks to fix in order, the points each is worth, and the score you reach. Ask it to nudge the owners and it previews a comment for each issue holding the release back (each comment starts with an @mention of the assignee) and posts only after you say yes.
+
+## What a judge sees on the sample release
+
+The same code, run offline with `pnpm demo` (`pnpm demo --github` adds a made-up pull request map, as if GitHub were connected). On a real site the sample's issues are brand new, so Stale work passes and the score is about 40; with no code tool connected, Code merged shows as Skipped.
+
+```text
+2.4 Spring Menu: HOLD 38/100
+Hold the release. 1 issue is still blocked by open work.
+[FIX  ] Blocked work: 1 issue is still blocked by open work. (SHIP-6)
+[FIX  ] High priority work still open: 2 high priority issues are not done yet. (SHIP-6, SHIP-7)
+[WATCH] Schedule: Release date is in 3 days and only 70% of the work is done. (SHIP-6, SHIP-7, SHIP-8)
+[WATCH] Owners: 1 open issue has nobody assigned. (SHIP-7)
+[WATCH] Clear acceptance criteria: 1 story has no acceptance criteria, so testers have to guess. (SHIP-6)
+...
+Fastest way to Almost: finish the blocking work (SHIP-7, +15), then fix high priority work still open (SHIP-6, SHIP-7, +20), reaching 73.
+```
 
 ## Why
 

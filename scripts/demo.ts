@@ -30,8 +30,10 @@ const issues: ReleaseIssue[] = SAMPLE_ISSUES.map((s) => {
 
 const releaseDate = new Date(now.getTime() + SAMPLE_VERSION.releaseDays * day).toISOString().slice(0, 10);
 const version = { id: '10010', name: SAMPLE_VERSION.name, releaseDate, released: false };
-// Pretend a connected GitHub has linked PRs: SHIP-4 is done in Jira but its PR is still open.
-const pullRequests = new Map([[keyOf('A'), ['MERGED']], [keyOf('D'), ['OPEN']]]);
+// Default: what a judge sees on a fresh site with no code tool connected (Code merged is skipped).
+// --github pretends a connected GitHub has linked PRs: SHIP-4 is done in Jira but its PR is still open.
+const withGithub = process.argv.includes('--github');
+const pullRequests = withGithub ? new Map([[keyOf('A'), ['MERGED']], [keyOf('D'), ['OPEN']]]) : undefined;
 const report = scoreRelease(version, issues, { now, pullRequests });
 const notes = buildReleaseNotes(version, issues);
 
